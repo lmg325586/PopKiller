@@ -82,6 +82,8 @@ Name: "autostart"; Description: "开机自动启动 PopKiller（后台静默运�
 
 [Files]
 Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#SourcePath}\..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourcePath}\..\third_party\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion
 
 [Dirs]
 ; 程序在自身目录写 rules.json / 日志 / 模型缓存，需要普通用户可写

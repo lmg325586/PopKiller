@@ -417,10 +417,14 @@
 
 ### 第三方依赖
 
-- [nlohmann/json](https://github.com/nlohmann/json) — JSON 解析（已包含在 `vendor/` 目录）
-- [Microsoft.ML.OnnxRuntime](https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime) — ONNX 模型推理引擎（NuGet 自动还原，用于机器学习识别）
-- Windows App SDK — WinUI 3 框架（NuGet 自动还原）
-- [Crashpad](https://crashpad.chromium.org/) — Chromium 崩溃处理组件（Apache License 2.0），以预编译包 `Crashpad_Windows_x64_v0.3.0`（`client.lib` + `crashpad_handler.exe`）接入，用于崩溃转储
+完整清单、版本与许可全文见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 与 `third_party/licenses/`。主要组件：
+
+- [nlohmann/json](https://github.com/nlohmann/json) 3.12.0 — JSON 解析（MIT，单头文件 `winui/vendor/json.hpp`）
+- [Microsoft.ML.OnnxRuntime](https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime) 1.29.0 — ONNX 模型推理引擎（MIT，NuGet 自动还原）
+- Windows App SDK 2.4.0 与 Windows ML 运行时 2.2.12 — WinUI 3 框架与 AI/ML 组件（Microsoft 软件许可条款，NuGet 自动还原）
+- Microsoft Edge WebView2 SDK 1.0.4129.50 — WebView2 加载器（BSD 2-Clause）
+- [Crashpad](https://crashpad.chromium.org/) v0.3.0 — Chromium 崩溃处理组件（Apache License 2.0），以预编译包 `third_party/Crashpad_Windows_x64_v0.3.0`（`client.lib` + `crashpad_handler.exe`）接入
+- C++/WinRT、Windows Implementation Library、Windows SDK 构建工具、Inno Setup — 仅构建期使用
 
 ### 编译步骤
 
@@ -432,7 +436,7 @@ cd PopKiller
 
 1. 双击 `winui.slnx` 打开解决方案；
 2. 选择 `x64 / Release` 配置；
-3. 生成解决方案（首次生成会自动还原 NuGet 包，包括 Windows App SDK 与 ONNX Runtime）；另需把 Crashpad 预编译包放在仓库同级目录 `Crashpad_Windows_x64_v0.3.0`（或用 `msbuild /p:CrashpadRoot=<路径>` 指定），构建后会把 `crashpad_handler.exe` 复制到输出目录；
+3. 生成解决方案（首次生成会自动还原 NuGet 包，包括 Windows App SDK 与 ONNX Runtime）；Crashpad 预编译包已随仓库提供在 `third_party\Crashpad_Windows_x64_v0.3.0`，无需另外下载（想改用仓库外的副本时用 `msbuild /p:CrashpadRoot=<路径>` 指定），构建后会把 `crashpad_handler.exe` 复制到输出目录；
 4. 预构建事件会自动运行 `scripts/GenerateVersion.ps1`，根据 git 提交哈希与日期生成 `VersionInfo.h`；
 5. 输出目录下的 `winui.exe` 即为可执行文件；
 6. 确保 `StaticML\` 目录下的两个 `.onnx` 模型文件与 `winui.exe` 在同一目录层级；
@@ -453,9 +457,11 @@ PopKiller/
 ├── community_rules_sha256_updata.bat  # 一键更新 SHA256 脚本
 ├── README.md                     # 项目说明
 ├── LICENSE.txt                   # MIT 许可证
+├── THIRD_PARTY_NOTICES.md        # 第三方组件许可声明与文本索引
 ├── winui.slnx                    # Visual Studio 解决方案
 ├── .gitattributes                # Git 属性（规则文件标记为 binary，防止换行符转换）
 ├── docs/                         # 文档与截图
+├── third_party/                  # 随仓库提供的预编译依赖（Crashpad 与各组件许可全文）
 ├── scripts/                      # 构建脚本
 │   ├── GenerateVersion.ps1      # 预构建版本号生成（日期 + git 哈希）
 │   └── Update-CommunitySha.ps1   # 更新 community_rules_sha256 的 PowerShell 脚本
@@ -494,7 +500,7 @@ PopKiller/
     ├── AutoStart.h                 # 开机自启动管理
     ├── WindowPicker.h              # 窗口拾取器
     ├── TrayIcon.h                  # 系统托盘
-    ├── CrashHandler.h              # 崩溃转储与全局异常处理
+    ├── CrashpadReport.h            # 崩溃转储（Crashpad 接入）与全局异常处理
     ├── AppSettings.h               # 配置读写（ini）
     ├── AppTheme.h                  # 主题与标题栏（含原生菜单深色模式）
     ├── VersionInfo.h               # 自动生成的版本号（预构建脚本生成）
@@ -565,7 +571,7 @@ PopKiller/
 
 [MIT License](LICENSE.txt)
 
-第三方组件：Crashpad 采用 [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0)，以预编译库与 `crashpad_handler.exe` 形式随程序分发，未修改其源码。
+第三方组件（nlohmann/json、Crashpad、ONNX Runtime、Windows App SDK、Windows ML、WebView2、MSVC 运行时等）的许可声明与全文见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 与 `third_party/licenses/`；安装包会把这两份内容装到程序目录。
 
 ## Contributors ✨
 
