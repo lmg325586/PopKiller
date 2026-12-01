@@ -18,6 +18,7 @@
 
 #include "base/files/file_path.h"
 #include "client/crashpad_client.h"
+#include "client/crashpad_info.h"
 #include "client/crash_report_database.h"
 #include "util/misc/capture_context.h"
 
@@ -109,6 +110,10 @@ namespace CrashpadReport
 
             DatabaseDir = dir + L"crashpad";
             ::CreateDirectoryW(DatabaseDir.c_str(), nullptr);
+
+            // handler 会在所有模块里找第一个非 kUnset 的 CrashpadInfo：显式设为 kEnabled，
+            // 保证崩溃同时转发给系统崩溃报告器（WER / 事件查看器），不受别的模块影响。
+            crashpad::CrashpadInfo::GetCrashpadInfo()->set_system_crash_reporter_forwarding(crashpad::TriState::kEnabled);
 
             std::map<std::string, std::string> annotations;
             std::vector<std::string> args;

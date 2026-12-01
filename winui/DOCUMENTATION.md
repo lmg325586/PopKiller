@@ -306,7 +306,7 @@ MutateRules([&](std::vector<Rule>& rules, std::vector<std::wstring>&) {
 
 | 函数 | 输入 | 输出 | 说明/副作用 |
 |---|---|---|---|
-| `Init()` | 无 | `bool` | 启动同目录 `crashpad_handler.exe`，数据库为 `<exe 目录>\crashpad`，带 `--no-upload`；handler 缺失时静默禁用 |
+| `Init()` | 无 | `bool` | 启动同目录 `crashpad_handler.exe`，数据库为 `<exe 目录>\crashpad`，带 `--no-upload`；同时把 CrashpadInfo 的 `system_crash_reporter_forwarding` 设为 `kEnabled`（崩溃也转发给系统崩溃报告器/WER）；handler 缺失时静默禁用 |
 | `ReportFatal(reason)` | 原因文本 | `void` | 写 `crash.log`，用 `DumpWithoutCrash` 取一份快照，提示用户后结束进程 |
 | `WriteCrashLog(line)` | 文本 | `void` | 追加 `crash.log`（UTF-8、带时间戳） |
 | `LogPendingReports()` | 无 | `void` | 启动时把上次未处理的 dump 数量记进 `crash.log`，不弹窗打扰 |
