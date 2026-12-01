@@ -1,0 +1,93 @@
+name: build
+
+on:
+  push:
+    tags:
+      - 'Beta-*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      CL: /Zm2000
+      CL_MPCount: 1
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 还原 NuGet 包
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri 'https://dist.nuget.org/win-x86-commandline/latest/nuget.exe' -OutFile nuget.exe -UseBasicParsing
+          .\nuget.exe restore winui\winui.vcxproj -PackagesDirectory packages -NonInteractive
+          if ($LASTEXITCODE -ne 0) { throw "NuGet 还原失败" }
+
+      - name: 安装 Windows App SDK Runtime
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $url = 'https://aka.ms/windowsappsdk/2.4/latest/windowsappruntimeinstall-x64.exe'
+          try {
+            Invoke-WebRequest -Uri $url -OutFile "$env:RUNNER_TEMP\wasdk.exe" -UseBasicParsing
+            Start-Process "$env:RUNNER_TEMP\wasdk.exe" -ArgumentList '--quiet' -Wait
+            Write-Host 'Windows App SDK Runtime 安装完成'
+          } catch {
+            Write-Warning "安装失败：$_"
+          }
+
+      - name: 构建 Release x64
+        shell: pwsh
+        run: |
+          $out = ("$env:GITHUB_WORKSPACE\x64\Release\winui" -replace '\\', '/') + '/'
+          msbuild winui\winui.vcxproj `
+            -p:Configuration=Release -p:Platform=x64 `
+            -p:PreferredToolArchitecture=x64 -p:CL_MPCount=1 -m:1 `
+            "-p:OutDir=$out" `
+            -v:m -nologo
+          if ($LASTEXITCODE -ne 0) { throw '构建失败' }
+
+      - name: 校验产物
+        shell: pwsh
+        run: |
+          $dir = "$env:GITHUB_WORKSPACE\x64\Release\winui"
+          foreach ($f in @('winui.exe', 'crashpad_handler.exe')) {
+            if (-not (Test-Path (Join-Path $dir $f))) { throw "缺少 $f，构建产物不完整" }
+          }
+          if (-not (Test-Path (Join-Path $dir 'Microsoft.WindowsAppRuntime.Insights.Resource.dll'))) {
+            throw '缺少 Microsoft.WindowsAppRuntime.Insights.Resource.dll：缺少它 Toast 按钮激活会失效（WindowsAppSDK #6774），需 runner 装有 WinAppSDK 2.4.0 框架包'
+          }
+
+      - name: 安装 Inno Setup
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup 安装失败' }
+
+      - name: 生成安装包
+        shell: pwsh
+        run: |
+          # 标签触发时以标签为准（Beta-0.11.1 → 0.11.1），手动运行时回落到脚本里的版本号
+          $ref = "${{ github.ref_name }}"
+          if ($ref -match '^Beta-(\d+\.\d+(?:\.\d+)?)') {
+            $v = $Matches[1]
+          } else {
+            $v = (Select-String -Path scripts\GenerateVersion.ps1 -Pattern '\$baseVersion\s*=\s*"([^"]+)"' |
+                  Select-Object -First 1).Matches[0].Groups[1].Value
+          }
+          if (-not $v) { throw '读不到版本号' }
+          Write-Host "版本：$v（触发：$ref）"
+          pwsh -NoProfile -File installer\New-Setup.ps1 -Version $v
+          if ($LASTEXITCODE -ne 0) { throw '打包失败' }
+
+      - name: 上传安装包
+        uses: actions/upload-artifact@v4
+        with:
+          name: PopKiller-setup
+          path: dist/*-setup.exe
+          if-no-files-found: error
+          retention-days: 30

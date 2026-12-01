@@ -98,6 +98,7 @@
     <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
   </ImportGroup>
   <PropertyGroup Label="UserMacros">
+    <CrashpadRoot Condition="'$(CrashpadRoot)'=='' and Exists('$(MSBuildThisFileDirectory)..\third_party\Crashpad_Windows_x64_v0.3.0\bin\client.lib')">$(MSBuildThisFileDirectory)..\third_party\Crashpad_Windows_x64_v0.3.0</CrashpadRoot>
     <CrashpadRoot Condition="'$(CrashpadRoot)'==''">$(MSBuildThisFileDirectory)..\..\Crashpad_Windows_x64_v0.3.0</CrashpadRoot>
   </PropertyGroup>
   <ItemDefinitionGroup>

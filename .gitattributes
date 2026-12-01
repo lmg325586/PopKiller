@@ -64,3 +64,6 @@
 
 community_rules.json binary
 community_rules_sha256 binary
+
+# 随仓库提供的 Crashpad 预编译包：保持字节原样，不做行尾转换
+third_party/** -text
