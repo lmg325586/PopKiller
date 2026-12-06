@@ -25,6 +25,8 @@ namespace PopupBlocker
         bool fromCommunity = false;
         // 停用的规则仍保留在列表中，但不参与匹配
         bool enabled = true;
+        // 规则注释（用户可见说明，不参与匹配与去重）
+        std::wstring comment;
     };
 
     inline wchar_t const* FieldName(RuleField f)

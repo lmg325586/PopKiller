@@ -98,6 +98,8 @@
 
                             <StackPanel x:Name="AddConditionsPanel" Spacing="6"/>
 
+                            <TextBox x:Name="CommentInput" PlaceholderText="注释（可选，说明该规则用途）"/>
+
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <Button x:Name="AddRuleButton" Content="添加" Click="AddRule_Click"/>
                                 <Button Content="选取窗口" Click="Pick_Click"/>

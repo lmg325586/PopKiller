@@ -76,6 +76,7 @@ namespace winrt::winui::implementation
             std::vector<ConditionItem> conditions;  // >=1
             bool fromCommunity{ false };
             bool enabled{ true };
+            std::wstring comment;
         };
 
         struct ConditionRow {
@@ -91,6 +92,7 @@ namespace winrt::winui::implementation
         winrt::Microsoft::UI::Xaml::Controls::StackPanel m_editConditionsPanel{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::Button m_editAddButton{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBlock m_editCommunityNote{ nullptr };
+        winrt::Microsoft::UI::Xaml::Controls::TextBox m_editCommentBox{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::ContentDialog CreateEditDialog();
 
         void AddConditionRow(bool editArea, ConditionItem const& init);

@@ -174,6 +174,7 @@ namespace winrt::winui::implementation
         PopupBlocker::Rule r;
         r.isWhitelist = (it.listType == 1);
         r.fromCommunity = it.fromCommunity;
+        r.comment = it.comment;
 
         if (it.conditions.empty()) {
             r.conditions.push_back(PopupBlocker::RuleCondition{
@@ -402,6 +403,7 @@ namespace winrt::winui::implementation
             item.listType = r.isWhitelist ? 1 : 0;
             item.fromCommunity = r.fromCommunity;
             item.enabled = r.enabled;
+            item.comment = r.comment;
             for (auto const& c : r.conditions) {
                 ConditionItem ci;
                 if (c.mode == PopupBlocker::MatchMode::RandomClass) {
@@ -438,8 +440,10 @@ namespace winrt::winui::implementation
                 auto const& r = m_rules[i];
                 std::wstring display = RuleDisplay(r);
 
+                // 搜索同时匹配规则文本与注释
+                std::wstring searchable = display + L" " + r.comment;
                 if (!m_searchText.empty() &&
-                    PopupBlocker::Lower(display).find(m_searchText) == std::wstring::npos)
+                    PopupBlocker::Lower(searchable).find(m_searchText) == std::wstring::npos)
                     return;
 
                 m_visibleIndex.push_back(i);
@@ -467,8 +471,22 @@ namespace winrt::winui::implementation
                 auto tb = Controls::TextBlock();
                 tb.Text(hstring(display));
                 tb.TextWrapping(TextWrapping::Wrap);
-                tb.VerticalAlignment(VerticalAlignment::Center);
                 if (!r.enabled) tb.Opacity(0.45);
+
+                // 注释作为次要行显示（暗色小字），无注释则不显示
+                auto textPanel = Controls::StackPanel();
+                textPanel.Spacing(2);
+                textPanel.VerticalAlignment(VerticalAlignment::Center);
+                textPanel.Children().Append(tb);
+                if (!r.comment.empty()) {
+                    auto commentTb = Controls::TextBlock();
+                    commentTb.Text(hstring(r.comment));
+                    commentTb.TextWrapping(TextWrapping::Wrap);
+                    commentTb.FontSize(12.0);
+                    commentTb.Foreground(Media::SolidColorBrush(kTextDimColor));
+                    if (!r.enabled) commentTb.Opacity(0.45);
+                    textPanel.Children().Append(commentTb);
+                }
 
                 auto menu = Controls::MenuFlyout();
                 auto miEdit = Controls::MenuFlyoutItem();
@@ -479,12 +497,12 @@ namespace winrt::winui::implementation
                 miDel.Click({ get_weak(), &PopupBlockerPage::DeleteRule_Click });
                 menu.Items().Append(miEdit);
                 menu.Items().Append(miDel);
-                tb.ContextFlyout(menu);
+                textPanel.ContextFlyout(menu);
 
                 Controls::Grid::SetColumn(toggle, 0);
-                Controls::Grid::SetColumn(tb, 1);
+                Controls::Grid::SetColumn(textPanel, 1);
                 row.Children().Append(toggle);
-                row.Children().Append(tb);
+                row.Children().Append(textPanel);
                 RulesList().Items().Append(row);
             };
 
@@ -716,6 +734,7 @@ namespace winrt::winui::implementation
         item.listType = listType;
         item.conditions = conds;
         item.fromCommunity = false;
+        item.comment = std::wstring(CommentInput().Text());
         PopupBlocker::Rule nr = ToEngineRule(item);
         bool added = false;
         PopupBlocker::MutateRules([&](std::vector<PopupBlocker::Rule>& rules, std::vector<std::wstring>&) {
@@ -726,6 +745,7 @@ namespace winrt::winui::implementation
         });
 
         PopulateConditions(false, std::vector<ConditionItem>{ ConditionItem{} });
+        CommentInput().Text(L"");
         ReloadRulesFromEngine();
 
         if (!added) {
@@ -969,6 +989,10 @@ namespace winrt::winui::implementation
             });
         m_editAddButton = addBtn;
 
+        auto commentBox = Controls::TextBox();
+        commentBox.PlaceholderText(L"注释（可选，说明该规则用途）");
+        m_editCommentBox = commentBox;
+
         auto note = Controls::TextBlock();
         note.Text(hstring(L"该规则来自社区规则库，保存后将转为本地规则。"));
         note.TextWrapping(TextWrapping::Wrap);
@@ -983,6 +1007,7 @@ namespace winrt::winui::implementation
         topRow.Children().Append(listType);
         content.Children().Append(topRow);
         content.Children().Append(scroll);
+        content.Children().Append(commentBox);
         content.Children().Append(addBtn);
         content.Children().Append(note);
 
@@ -1009,6 +1034,7 @@ namespace winrt::winui::implementation
         editDialog.XamlRoot(xamlRoot);
         m_editListType.SelectedIndex(it.listType);
         PopulateConditions(true, it.conditions);
+        m_editCommentBox.Text(hstring(it.comment));
         m_editCommunityNote.Visibility(it.fromCommunity ? Visibility::Visible : Visibility::Collapsed);
 
         auto result = co_await editDialog.ShowAsync();
@@ -1033,6 +1059,7 @@ namespace winrt::winui::implementation
         updatedItem.listType = listType;
         updatedItem.conditions = conds;
         updatedItem.fromCommunity = false;
+        updatedItem.comment = std::wstring(m_editCommentBox.Text());
 
         size_t conflictReal = FindConflictingRule(conds, listType, real);
         bool conflict = (conflictReal != kInvalidIndex);

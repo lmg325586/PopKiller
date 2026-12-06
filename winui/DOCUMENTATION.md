@@ -17,12 +17,12 @@
 | `RuleKey(r)` | 规则 | `std::wstring` | 规则唯一键；单条件与旧格式一致，多条件按各条件 key 排序后拼接（顺序无关） |
 
 全局类型：
-- `Rule{ isWhitelist, conditions, fromCommunity, enabled }`；`conditions` 为 `std::vector<RuleCondition>`（**全部满足才命中，AND**；单条件即 size=1；UI 上限 4 个条件）；`enabled=false` 的规则保留在列表中但**不参与匹配**（`BuildRuleIndex` 跳过）
+- `Rule{ isWhitelist, conditions, fromCommunity, enabled, comment }`；`conditions` 为 `std::vector<RuleCondition>`（**全部满足才命中，AND**；单条件即 size=1；UI 上限 4 个条件）；`enabled=false` 的规则保留在列表中但**不参与匹配**（`BuildRuleIndex` 跳过）；`comment` 为用户可见注释，不参与匹配与去重
 - `RuleCondition{ field, mode, pattern }`
 - `RuleField`: `Exe`, `Path`, `Title`, `Class`
 - `MatchMode`: `Contains`, `Exact`, `Wildcard`, `RandomClass`（类名随机，忽略 pattern）
 - 行格式支持多条件：`B:exe:exact:foo+title:contains:广告`；类名随机写作 `class:random`
-- JSON：单条件写平铺 `field/mode/pattern`；多条件写 `conditions:[{field,mode,pattern}]`；停用规则额外写 `enabled:false`（缺省视为启用，兼容旧文件）
+- JSON：单条件写平铺 `field/mode/pattern`；多条件写 `conditions:[{field,mode,pattern}]`；停用规则额外写 `enabled:false`（缺省视为启用，兼容旧文件）；非空注释写 `comment`（可选，缺省为空）
 
 ## RuleStorage.h（规则 JSON 存储）
 

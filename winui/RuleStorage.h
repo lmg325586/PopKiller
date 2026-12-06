@@ -172,6 +172,7 @@ namespace PopupBlocker
                 r.fromCommunity = item.value("source", "") == "community";
                 // 旧文件无此字段 → 默认启用
                 r.enabled = item.value("enabled", true);
+                r.comment = Utf8ToWString(item.value("comment", ""));
 
                 if (item.contains("conditions") && item["conditions"].is_array()) {
                     for (auto& cj : item["conditions"]) {
@@ -244,6 +245,7 @@ namespace PopupBlocker
                 }
             }
             if (r.fromCommunity) item["source"] = "community";
+            if (!r.comment.empty()) item["comment"] = WStringToUtf8(r.comment);
 
             j["rules"].push_back(std::move(item));
         }
