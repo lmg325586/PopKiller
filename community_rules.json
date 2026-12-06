@@ -16,6 +16,11 @@
             { "field": "title", "mode": "contains", "pattern": "广告" },
             { "field": "class", "mode": "random" }
         ] },
+        { "list": "B", "comment": "悬浮窗", "conditions": [
+            { "field": "exe",   "mode": "exact",    "pattern": "thunder.exe" },
+            { "field": "class", "mode": "contains", "pattern": "chrome_widgetwin_1" },
+            { "field": "title", "mode": "contains", "pattern": "suspension-renderer" }
+        ] },
 
         { "list": "W", "field": "exe", "mode": "exact",    "pattern": "cs2.exe" },
         { "list": "W", "field": "exe", "mode": "exact",    "pattern": "geek.exe" },
