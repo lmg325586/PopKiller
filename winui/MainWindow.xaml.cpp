@@ -1,5 +1,6 @@
 ﻿#include "pch.h"
-#include "App.xaml.h" 
+#include "App.xaml.h"
+#include "AutoStart.h"
 #include "MainWindow.xaml.h"
 #include "HomePage.xaml.h"
 #include "SettingsPage.xaml.h"
@@ -67,6 +68,13 @@ namespace
             UINT dpi = ::GetDpiForWindow(h);
             mmi->ptMinTrackSize.x = ::MulDiv(kMinWinW, dpi, 96);
             mmi->ptMinTrackSize.y = ::MulDiv(kMinWinH, dpi, 96);
+            return 0;
+        }
+
+        // 第二实例（含管理员自启的第 0 个实例代理）请求把已有窗口带回前台
+        if (msg == AutoStart::RestoreMessage())
+        {
+            TrayIcon::Restore();
             return 0;
         }
 
@@ -200,6 +208,7 @@ namespace winrt::winui::implementation
 
                 ::SetWindowSubclass(hwnd, MinSizeSubclass, 0, 0);
                 TrayIcon::Init(hwnd);
+                AutoStart::AllowRestoreMessage(hwnd);
                 DarkMode::ApplyToWindow(hwnd);
 
                 auto weakThis = get_weak();

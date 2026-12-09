@@ -110,7 +110,7 @@ namespace
 
         if (toastPayload) {
             if (bringToFront) {
-                ::PostMessageW(ctx.found, TrayIcon::WM_TRAYICON, 0, WM_LBUTTONDBLCLK);
+                ::PostMessageW(ctx.found, AutoStart::RestoreMessage(), 0, 0);
             }
 
             COPYDATASTRUCT cds{};
@@ -120,7 +120,7 @@ namespace
             ::SendMessageW(ctx.found, WM_COPYDATA, 0, reinterpret_cast<LPARAM>(&cds));
         }
         else {
-            ::PostMessageW(ctx.found, TrayIcon::WM_TRAYICON, 0, WM_LBUTTONDBLCLK);
+            ::PostMessageW(ctx.found, AutoStart::RestoreMessage(), 0, 0);
         }
 
         if (!bringToFront) return;

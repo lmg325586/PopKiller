@@ -2,6 +2,7 @@
 #include <shellapi.h>
 #include <objbase.h>
 #include "../winui/UpdateFiles.h"
+#include "../winui/AutoStart.h"
 
 using namespace AppUpdate;
 
@@ -166,8 +167,34 @@ namespace
     }
 }
 
+namespace
+{
+    std::optional<int> RunStartupCommand()
+    {
+        int argc{};
+        std::unique_ptr<wchar_t*, decltype(&::LocalFree)> argv(
+            ::CommandLineToArgvW(::GetCommandLineW(), &argc), ::LocalFree);
+        if (!argv || argc < 1) return 1;
+        auto args = argv.get();
+        auto root = InstallLayout::Root();
+        auto program = InstallLayout::InstalledProgram();
+        if (argc == 2 && wcscmp(args[1], L"--ordinary-autostart") == 0)
+            return !program.empty() && InstallLayout::Equal(GetSelfPath(), program + L"\\PopKiller.Update.exe") &&
+                AutoStart::EnableAutoStart(program + L"\\winui.exe") ? 0 : 1;
+        if (argc == 2 && wcscmp(args[1], L"--remove-autostart") == 0)
+            return IsProcessElevated() && InstallLayout::Equal(GetSelfPath(), program + L"\\PopKiller.Update.exe") &&
+                AutoStart::RemoveInstalledTasks(program) ? 0 : 1;
+        if (argc == 4 && wcscmp(args[1], L"--set-autostart") == 0) {
+            std::wstring_view mode(args[2]);
+            if (mode != L"0" && mode != L"1" && mode != L"2") return 1;
+            return static_cast<int>(AutoStart::ApplyElevated(static_cast<AutoStart::StartupMode>(mode[0] - L'0'), args[3]));
+        }
+        return {};
+    }
+}
+
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 {
-    try { return Run(); }
+    try { if (auto command = RunStartupCommand()) return *command; return Run(); }
     catch (...) { return 1; }
 }

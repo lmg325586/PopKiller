@@ -63,12 +63,16 @@
                         <Grid ColumnDefinitions="*,Auto">
                             <StackPanel VerticalAlignment="Center" Spacing="2">
                                 <TextBlock Text="开机自启" Style="{StaticResource BodyTextBlockStyle}"/>
-                                <TextBlock Text="随系统启动并在后台静默运行。"
+                                <TextBlock Text="登录后在托盘运行。管理员自启需要授权。"
                                            Style="{StaticResource CaptionTextBlockStyle}"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
                             </StackPanel>
-                            <ToggleSwitch x:Name="AutoStartToggle" Grid.Column="1" VerticalAlignment="Center"
-                                          OnContent="开" OffContent="关" Toggled="AutoStartToggle_Toggled"/>
+                            <ComboBox x:Name="AutoStartCombo" Grid.Column="1" MinWidth="140" VerticalAlignment="Center"
+                                      SelectionChanged="AutoStartCombo_SelectionChanged">
+                                <ComboBoxItem Content="关闭"/>
+                                <ComboBoxItem Content="普通自启"/>
+                                <ComboBoxItem Content="管理员自启"/>
+                            </ComboBox>
                         </Grid>
 
                         <Rectangle Height="1" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" Margin="0,4"/>

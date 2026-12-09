@@ -3,6 +3,7 @@
 #include "App.xaml.h"
 #include "AppTheme.h"
 #include "AutoStart.h"
+#include "TrayIcon.h"
 #include "AppSettings.h"
 #include "AppUpdate.h"
 #include "HeuristicML.h"
@@ -63,7 +64,7 @@ namespace winrt::winui::implementation
         GameModeToggle().IsOn(AppSettings::ReadInt(L"Blocker", L"GameMode", 0) == 1);
         int mode = AppSettings::ReadInt(L"Blocker", L"HeuristicMode", 0);
         HeuristicModeCombo().SelectedIndex(ModeToIndex(mode));
-        AutoStartToggle().IsOn(AutoStart::IsEnabled());
+        AutoStartCombo().SelectedIndex(static_cast<int>(AutoStart::Mode()));
         int closeBehavior = AppSettings::ReadInt(L"UI", L"CloseBehavior", -1);
         CloseBehaviorCombo().SelectedIndex(closeBehavior >= 0 && closeBehavior <= 2 ? closeBehavior : 0);
         ThemeComboBox().SelectedIndex(AppTheme::ThemeIndex);
@@ -299,14 +300,17 @@ namespace winrt::winui::implementation
         PopupBlocker::GameMode = on;
     }
 
-    void SettingsPage::AutoStartToggle_Toggled(IInspectable const& sender, RoutedEventArgs const&)
+    void SettingsPage::AutoStartCombo_SelectionChanged(IInspectable const&, Controls::SelectionChangedEventArgs const&)
     {
-        if (!m_initialized) return;
+        if (!m_initialized || AutoStartCombo().SelectedIndex() < 0) return;
 
-        auto toggle = sender.as<winrt::Microsoft::UI::Xaml::Controls::ToggleSwitch>();
-        bool on = toggle.IsOn();
-        bool ok = on ? AutoStart::EnableAutoStart() : AutoStart::DisableAutoStart();
-        if (!ok) toggle.IsOn(!on);
+        using namespace ::AutoStart;
+        auto result = SetMode(static_cast<StartupMode>(AutoStartCombo().SelectedIndex()), TrayIcon::Hwnd);
+        m_initialized = false;
+        AutoStartCombo().SelectedIndex(static_cast<int>(Mode()));
+        m_initialized = true;
+        if (result != Result::Success)
+            ::MessageBoxW(TrayIcon::Hwnd, Message(result), L"PopKiller", MB_OK | MB_ICONINFORMATION);
     }
 
     void SettingsPage::CloseBehaviorCombo_SelectionChanged(IInspectable const&,
