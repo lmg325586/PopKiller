@@ -27,6 +27,7 @@ namespace winrt::winui::implementation
 
         bool m_forceClose{ false };
         bool m_closeDialogOpen{ false };
+        winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer m_updateTimer{ nullptr };
     };
 }
 

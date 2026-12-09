@@ -1,5 +1,6 @@
 ﻿#include "pch.h"
 #include "App.xaml.h"
+#include "AppUpdate.h"
 #include "MainWindow.xaml.h"
 #include "TrayIcon.h"
 #include "PopupBlocker.h"
@@ -168,6 +169,13 @@ namespace winrt::winui::implementation
 
     void App::OnLaunched([[maybe_unused]] LaunchActivatedEventArgs const& e)
     {
+        // 更新助手正在安装：让出位置，装完后由助手重新拉起
+        if (AppUpdate::InstallationInProgress())
+        {
+            Exit();
+            return;
+        }
+
         std::wstring action, exeParam;
         int argc = 0;
         LPWSTR* argv = ::CommandLineToArgvW(::GetCommandLineW(), &argc);
@@ -201,7 +209,7 @@ namespace winrt::winui::implementation
         {
             if (isToastActivation) {
                 std::wstring payload = action + L"|" + exeParam;
-                ActivateFirstInstance(&payload, action == L"log");
+                ActivateFirstInstance(&payload, action == L"log" || action == L"update");
             }
             else {
                 ActivateFirstInstance();
@@ -251,10 +259,11 @@ namespace winrt::winui::implementation
         if (isToastActivation) {
             std::wstring a = action, x = exeParam;
             window.DispatcherQueue().TryEnqueue([a, x]() {
-                if (a == L"log") {
+                if (a == L"log" || a == L"update") {
                     if (auto w = winrt::winui::implementation::App::window) {
                         if (auto mw = w.try_as<winui::MainWindow>()) {
-                            winrt::get_self<winrt::winui::implementation::MainWindow>(mw)->NavigateToTag(L"BlockLog");
+                            winrt::get_self<winrt::winui::implementation::MainWindow>(mw)
+                                ->NavigateToTag(a == L"log" ? L"BlockLog" : L"Settings");
                         }
                     }
                 }

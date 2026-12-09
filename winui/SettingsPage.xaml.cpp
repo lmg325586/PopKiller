@@ -4,6 +4,7 @@
 #include "AppTheme.h"
 #include "AutoStart.h"
 #include "AppSettings.h"
+#include "AppUpdate.h"
 #include "HeuristicML.h"
 #include "LicensePage.xaml.h"
 #include "PrivacyPage.xaml.h"
@@ -72,6 +73,18 @@ namespace winrt::winui::implementation
         VersionTextBlock().Text(APP_VERSION_STRING);
         RefreshModelVersion();
 
+        m_updateViewTimer = DispatcherQueue().CreateTimer();
+        m_updateViewTimer.Interval(std::chrono::milliseconds(500));
+        auto weakUpdate = get_weak();
+        m_updateViewTimer.Tick([weakUpdate](auto const&, auto const&) {
+            if (auto self = weakUpdate.get()) self->RefreshUpdate();
+        });
+        Loaded([this](auto const&, auto const&) {
+            RefreshUpdate();
+            m_updateViewTimer.Start();
+        });
+        Unloaded([this](auto const&, auto const&) { m_updateViewTimer.Stop(); });
+
         // 打开设置页时自动检查模型更新（仅在远端更新时弹确认框；离线/失败静默）
         this->Loaded([weakThis = get_weak()](auto&&, auto&&)
             {
@@ -94,6 +107,46 @@ namespace winrt::winui::implementation
             });
 
         m_initialized = true;
+    }
+
+    void SettingsPage::RefreshUpdate()
+    {
+        auto view = AppUpdate::GetView();
+        auto setText = [](auto const& control, hstring const& value) {
+            if (control.Text() != value) control.Text(value);
+        };
+        setText(UpdateVersionText(), hstring(L"当前版本 " + view.version));
+        setText(UpdateStatusText(), hstring(view.status));
+        setText(UpdateResultText(), hstring(view.result));
+        UpdateResultText().Visibility(view.result.empty() ? Visibility::Collapsed : Visibility::Visible);
+        UpdateCheckButton().IsEnabled(view.canCheck);
+        UpdateApplyButton().IsEnabled(view.canUpdate);
+        UpdateApplyButton().Content(box_value(hstring(view.action)));
+        UpdateAutoToggle().IsEnabled(view.installed);
+        m_refreshingUpdate = true;
+        UpdateAutoToggle().IsOn(view.automatic);
+        m_refreshingUpdate = false;
+        setText(UpdateHelpText(), view.installed ? L"每天自动检查。自动安装可能需要确认管理员权限。" :
+            L"每天自动检查。安装新版时可打开发布页。");
+    }
+
+    void SettingsPage::UpdateCheckButton_Click(IInspectable const&, RoutedEventArgs const&)
+    {
+        AppUpdate::CheckNow();
+        RefreshUpdate();
+    }
+
+    void SettingsPage::UpdateApplyButton_Click(IInspectable const&, RoutedEventArgs const&)
+    {
+        AppUpdate::UpdateNow();
+        RefreshUpdate();
+    }
+
+    void SettingsPage::UpdateAutoToggle_Toggled(IInspectable const&, RoutedEventArgs const&)
+    {
+        if (!m_initialized || m_refreshingUpdate) return;
+        AppUpdate::SetAutomatic(UpdateAutoToggle().IsOn());
+        RefreshUpdate();
     }
 
     void SettingsPage::RefreshModelVersion()

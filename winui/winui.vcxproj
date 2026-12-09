@@ -162,11 +162,16 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="AppSettings.h" />
+    <ClInclude Include="AppUpdate.h" />
     <ClInclude Include="InstallLayout.h" />
     <ClInclude Include="AppTheme.h" />
     <ClInclude Include="AutoStart.h" />
     <ClInclude Include="UserData.h" />
     <ClInclude Include="Win32Support.h" />
+    <ClInclude Include="ReleaseDownload.h" />
+    <ClInclude Include="UpdateFiles.h" />
+    <ClInclude Include="UpdateMetadata.h" />
+    <ClInclude Include="WinHttpSupport.h" />
     <ClInclude Include="CrashpadReport.h" />
     <ClInclude Include="BlockLogPage.xaml.h">
       <DependentUpon>BlockLogPage.xaml</DependentUpon>
@@ -260,6 +265,7 @@
     <ClCompile Include="pch.cpp">
       <PrecompiledHeader>Create</PrecompiledHeader>
     </ClCompile>
+    <ClCompile Include="AppUpdate.cpp" />
     <ClCompile Include="App.xaml.cpp">
       <DependentUpon>App.xaml</DependentUpon>
     </ClCompile>
