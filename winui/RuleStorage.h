@@ -1,4 +1,5 @@
 ﻿#pragma once
+#include "UserData.h"
 #include <windows.h>
 #include <string>
 #include <vector>
@@ -9,9 +10,7 @@ namespace PopupBlocker
 {
     inline std::wstring RulesPath()
     {
-        std::wstring p = GetSelfPath();
-        auto pos = p.find_last_of(L"\\/");
-        return p.substr(0, pos + 1) + L"rules.json";
+        return UserData::Path(L"rules.json");
     }
 
     inline std::string WStringToUtf8(std::wstring const& wstr) {

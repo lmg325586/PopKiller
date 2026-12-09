@@ -1,4 +1,5 @@
 ﻿#pragma once
+#include "UserData.h"
 #include <windows.h>
 #include <string>
 #include <map>
@@ -23,9 +24,7 @@ namespace SampleLabels
 
     inline std::wstring LabelsPath()
     {
-        std::wstring p = GetSelfPath();
-        auto pos = p.find_last_of(L"\\/");
-        return p.substr(0, pos + 1) + L"labels.json";
+        return UserData::Path(L"labels.json");
     }
 
     // 从 "key=value | ..." 形式的日志行中取出 key 的值，未找到返回空串。

@@ -1,4 +1,5 @@
 ﻿#pragma once
+#include "UserData.h"
 #include <windows.h>
 #include <string>
 #include <vector>
@@ -223,10 +224,7 @@ namespace PopupBlocker
 
     inline std::wstring LogPath()
     {
-        std::wstring p = GetSelfPath();
-        auto pos = p.find_last_of(L"\\/");
-        p = p.substr(0, pos + 1) + L"blocklog.txt";
-        return p;
+        return UserData::Path(L"blocklog.txt");
     }
 
     // 日志内存缓冲：按行累积，达阈值或显式 Flush 才落盘，减少高频拦截时的磁盘抖动。

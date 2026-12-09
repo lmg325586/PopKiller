@@ -210,6 +210,9 @@ namespace winrt::winui::implementation
             return;
         }
 
+        // 数据目录必须可用：受保护安装时为 %LOCALAPPDATA%\PopKiller\data，并在此处完成旧数据迁移
+        if (!UserData::Initialize()) { Exit(); return; }
+
         AutoStart::SyncPath();
 
         RegisterToastProtocol();

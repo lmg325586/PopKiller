@@ -1,10 +1,11 @@
 ﻿#pragma once
+#include "UserData.h"
 #include <windows.h>
 #include <string>
 #include <mutex>
 #include <unordered_map>
 
-// 应用设置持久化：读写 exe 同目录下的 winui.ini。
+// 应用设置持久化：读写当前数据目录中的 winui.ini。
 namespace AppSettings
 {
     // 读操作优先走内存缓存，避免每次 GetPrivateProfileIntW 读盘
@@ -24,13 +25,10 @@ namespace AppSettings
     }
     inline constexpr size_t kIntCacheMax = 256;
 
-    // 返回 exe 同目录下 winui.ini 的完整路径。
+    // 返回 winui.ini 的完整路径（数据目录由 UserData 决定）。
     inline std::wstring IniPath()
     {
-        std::wstring dir = GetSelfPath();
-        auto pos = dir.find_last_of(L"\\/");
-        if (pos != std::wstring::npos) dir = dir.substr(0, pos);
-        return dir + L"\\winui.ini";
+        return UserData::Path(L"winui.ini");
     }
 
     // 将 INI 写盘缓存刷回文件（系统默认延迟落盘，这里强制一次）。

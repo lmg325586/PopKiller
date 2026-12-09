@@ -1,5 +1,6 @@
 ﻿#pragma once
 
+#include "UserData.h"
 #include <windows.h>
 
 // Crashpad 头内部用 std::min / std::max；windows.h 的 min/max 宏会让解析炸掉。
@@ -64,7 +65,8 @@ namespace CrashpadReport
     {
         try
         {
-            std::wstring path = ExeDir() + L"crash.log";
+            std::wstring path = UserData::Path(L"crash.log");
+            if (path.empty()) path = ExeDir() + L"crash.log";
             HANDLE h = ::CreateFileW(path.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ, nullptr,
                 OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
             if (h == INVALID_HANDLE_VALUE) return;
