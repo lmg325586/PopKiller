@@ -51,11 +51,18 @@ jobs:
             -v:m -nologo
           if ($LASTEXITCODE -ne 0) { throw '构建失败' }
 
+      - name: 构建更新助手
+        shell: pwsh
+        run: |
+          msbuild installer\PopKiller.Update.vcxproj `
+            -p:Configuration=Release -p:Platform=x64 -v:m -nologo
+          if ($LASTEXITCODE -ne 0) { throw '更新助手构建失败' }
+
       - name: 校验产物
         shell: pwsh
         run: |
           $dir = "$env:GITHUB_WORKSPACE\x64\Release\winui"
-          foreach ($f in @('winui.exe', 'crashpad_handler.exe')) {
+          foreach ($f in @('winui.exe', 'crashpad_handler.exe', 'PopKiller.Update.exe')) {
             if (-not (Test-Path (Join-Path $dir $f))) { throw "缺少 $f，构建产物不完整" }
           }
           if (-not (Test-Path (Join-Path $dir 'Microsoft.WindowsAppRuntime.Insights.Resource.dll'))) {

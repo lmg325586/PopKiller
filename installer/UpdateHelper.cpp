@@ -184,6 +184,16 @@ namespace
         if (argc == 2 && wcscmp(args[1], L"--remove-autostart") == 0)
             return IsProcessElevated() && InstallLayout::Equal(GetSelfPath(), program + L"\\PopKiller.Update.exe") &&
                 AutoStart::RemoveInstalledTasks(program) ? 0 : 1;
+        if (argc == 3 && wcscmp(args[1], L"--prepare-install") == 0)
+            return InstallLayout::Prepare(args[2]);
+        if (argc == 3 && wcscmp(args[1], L"--seal-install") == 0) {
+            std::wstring directory(args[2]);
+            auto files = directory + L"\\Program";
+            return IsProcessElevated() && InstallLayout::SafeParents(files) &&
+                InstallLayout::SecureObject(files, InstallLayout::WriteRights) &&
+                InstallLayout::SealTree(files) && InstallLayout::SecureProgram(files) &&
+                InstallLayout::SetAcl(directory + L"\\winui.exe", false) ? 0 : 1;
+        }
         if (argc == 4 && wcscmp(args[1], L"--set-autostart") == 0) {
             std::wstring_view mode(args[2]);
             if (mode != L"0" && mode != L"1" && mode != L"2") return 1;
