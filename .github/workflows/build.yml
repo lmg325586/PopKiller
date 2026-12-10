@@ -40,11 +40,23 @@ jobs:
             Write-Warning "安装失败：$_"
           }
 
+      - name: 定位 MSBuild
+        shell: pwsh
+        run: |
+          # runner 的 PATH 里不一定有 msbuild（镜像更新后已移除），用 vswhere 取完整路径
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (-not (Test-Path $vswhere)) { throw '找不到 vswhere.exe' }
+          $msbuild = & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' |
+            Select-Object -First 1
+          if (-not $msbuild) { throw '找不到 MSBuild.exe' }
+          Write-Host "MSBuild: $msbuild"
+          "MSBUILD_EXE=$msbuild" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+
       - name: 构建 Release x64
         shell: pwsh
         run: |
           $out = ("$env:GITHUB_WORKSPACE\x64\Release\winui" -replace '\\', '/') + '/'
-          msbuild winui\winui.vcxproj `
+          & $env:MSBUILD_EXE winui\winui.vcxproj `
             -p:Configuration=Release -p:Platform=x64 `
             -p:PreferredToolArchitecture=x64 -p:CL_MPCount=1 -m:1 `
             "-p:OutDir=$out" `
@@ -54,7 +66,7 @@ jobs:
       - name: 构建更新助手
         shell: pwsh
         run: |
-          msbuild installer\PopKiller.Update.vcxproj `
+          & $env:MSBUILD_EXE installer\PopKiller.Update.vcxproj `
             -p:Configuration=Release -p:Platform=x64 -v:m -nologo
           if ($LASTEXITCODE -ne 0) { throw '更新助手构建失败' }
 
