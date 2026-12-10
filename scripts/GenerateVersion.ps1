@@ -8,7 +8,7 @@ try { $gitHash = (git rev-parse --short HEAD) 2>$null } catch {}
 if (-not $gitHash) { $gitHash = "unknown" }
 $date = Get-Date -Format "yyyyMMdd"
 
-$baseVersion = "0.11"
+$baseVersion = "0.12"
 $displayString = "Beta $baseVersion ($date.$gitHash)"
 # 数值版本（更新检查比较用）：0.patch.minor,0
 $verParts = $baseVersion -split '\.'
