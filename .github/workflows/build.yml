@@ -29,16 +29,13 @@ jobs:
 
       - name: 安装 Windows App SDK Runtime
         shell: pwsh
-        continue-on-error: true
         run: |
+          # 自包含部署仍需要框架包里的 Insights.Resource.dll（WindowsAppSDK #6774），装不上就别往下走
           $url = 'https://aka.ms/windowsappsdk/2.4/latest/windowsappruntimeinstall-x64.exe'
-          try {
-            Invoke-WebRequest -Uri $url -OutFile "$env:RUNNER_TEMP\wasdk.exe" -UseBasicParsing
-            Start-Process "$env:RUNNER_TEMP\wasdk.exe" -ArgumentList '--quiet' -Wait
-            Write-Host 'Windows App SDK Runtime 安装完成'
-          } catch {
-            Write-Warning "安装失败：$_"
-          }
+          Invoke-WebRequest -Uri $url -OutFile "$env:RUNNER_TEMP\wasdk.exe" -UseBasicParsing
+          $p = Start-Process "$env:RUNNER_TEMP\wasdk.exe" -ArgumentList '--quiet' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Windows App SDK Runtime 安装失败（退出码 $($p.ExitCode)）" }
+          Write-Host 'Windows App SDK Runtime 安装完成'
 
       - name: 定位 MSBuild
         shell: pwsh
@@ -77,7 +74,17 @@ jobs:
           foreach ($f in @('winui.exe', 'crashpad_handler.exe', 'PopKiller.Update.exe')) {
             if (-not (Test-Path (Join-Path $dir $f))) { throw "缺少 $f，构建产物不完整" }
           }
-          if (-not (Test-Path (Join-Path $dir 'Microsoft.WindowsAppRuntime.Insights.Resource.dll'))) {
+          $insights = Join-Path $dir 'Microsoft.WindowsAppRuntime.Insights.Resource.dll'
+          if (-not (Test-Path $insights)) {
+            # 兜底：框架包版本不是 2.4.0.0 时从已安装的包目录直接取（runner 有管理员权限，可以枚举 WindowsApps）
+            $pkg = Get-AppxPackage -AllUsers -Name 'Microsoft.WindowsAppRuntime*' -ErrorAction SilentlyContinue |
+              Where-Object { $_.InstallLocation } | Sort-Object Version -Descending | Select-Object -First 1
+            if ($pkg) {
+              $src = Join-Path $pkg.InstallLocation 'Microsoft.WindowsAppRuntime.Insights.Resource.dll'
+              if (Test-Path $src) { Copy-Item $src $dir -Force }
+            }
+          }
+          if (-not (Test-Path $insights)) {
             throw '缺少 Microsoft.WindowsAppRuntime.Insights.Resource.dll：缺少它 Toast 按钮激活会失效（WindowsAppSDK #6774），需 runner 装有 WinAppSDK 2.4.0 框架包'
           }
 

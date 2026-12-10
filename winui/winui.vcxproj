@@ -417,10 +417,12 @@
     若升级了 WindowsAppSDK 版本，请同步更新下面的版本号路径。
   -->
   <Target Name="CopyAppNotificationInsightsResource" AfterTargets="Build" Condition="'$(Platform)'=='x64'">
+    <!-- WindowsApps 目录不允许枚举，只能用确定的完整路径；换版本时可用 -p:InsightsResourcePath=... 覆盖 -->
     <PropertyGroup>
-      <_InsightsResource>$(ProgramW6432)\WindowsApps\Microsoft.WindowsAppRuntime.2_2.4.0.0_x64__8wekyb3d8bbwe\Microsoft.WindowsAppRuntime.Insights.Resource.dll</_InsightsResource>
+      <_InsightsResource Condition="'$(InsightsResourcePath)'!=''">$(InsightsResourcePath)</_InsightsResource>
+      <_InsightsResource Condition="'$(_InsightsResource)'==''">$(ProgramW6432)\WindowsApps\Microsoft.WindowsAppRuntime.2_2.4.0.0_x64__8wekyb3d8bbwe\Microsoft.WindowsAppRuntime.Insights.Resource.dll</_InsightsResource>
     </PropertyGroup>
     <Copy SourceFiles="$(_InsightsResource)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" Condition="Exists('$(_InsightsResource)')" />
-    <Warning Text="未找到 $(_InsightsResource)；缺少它将导致 Toast 按钮激活不可用（WindowsAppSDK #6774）。请安装对应的 WinAppSDK Runtime 或更新本目标中的框架包版本路径。" Condition="!Exists('$(_InsightsResource)')" />
+    <Warning Text="未找到 $(_InsightsResource)；缺少它将导致 Toast 按钮激活不可用（WindowsAppSDK #6774）。" Condition="!Exists('$(_InsightsResource)')" />
   </Target>
 </Project>
