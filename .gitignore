@@ -368,3 +368,8 @@ winui/VersionInfo.h
 
 # 本地打包输出（7z 归档等），不计入 git
 /dist/ 
+
+# 仓库内自带 Crashpad 预编译包：client.lib 与 crashpad_handler.exe 是构建/运行必需
+!third_party/Crashpad_Windows_x64_v0.3.0/bin/
+!third_party/Crashpad_Windows_x64_v0.3.0/bin/client.lib
+!third_party/Crashpad_Windows_x64_v0.3.0/bin/crashpad_handler.exe
