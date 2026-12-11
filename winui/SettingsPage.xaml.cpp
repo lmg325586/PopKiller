@@ -305,12 +305,12 @@ namespace winrt::winui::implementation
         if (!m_initialized || AutoStartCombo().SelectedIndex() < 0) return;
 
         using namespace ::AutoStart;
-        auto result = SetMode(static_cast<StartupMode>(AutoStartCombo().SelectedIndex()), TrayIcon::Hwnd);
+        auto change = SetMode(static_cast<StartupMode>(AutoStartCombo().SelectedIndex()), TrayIcon::Hwnd);
         m_initialized = false;
-        AutoStartCombo().SelectedIndex(static_cast<int>(Mode()));
+        AutoStartCombo().SelectedIndex(static_cast<int>(change.mode));
         m_initialized = true;
-        if (result != Result::Success)
-            ::MessageBoxW(TrayIcon::Hwnd, Message(result), L"PopKiller", MB_OK | MB_ICONINFORMATION);
+        if (!change.result)
+            ::MessageBoxW(TrayIcon::Hwnd, Message(change.result).c_str(), L"PopKiller", MB_OK | MB_ICONINFORMATION);
     }
 
     void SettingsPage::CloseBehaviorCombo_SelectionChanged(IInspectable const&,

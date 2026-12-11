@@ -180,7 +180,7 @@ namespace
         auto program = InstallLayout::InstalledProgram();
         if (argc == 2 && wcscmp(args[1], L"--ordinary-autostart") == 0)
             return !program.empty() && InstallLayout::Equal(GetSelfPath(), program + L"\\PopKiller.Update.exe") &&
-                AutoStart::EnableAutoStart(program + L"\\winui.exe") ? 0 : 1;
+                AutoStart::EnableAutoStart(program + L"\\winui.exe") == ERROR_SUCCESS ? 0 : 1;
         if (argc == 2 && wcscmp(args[1], L"--remove-autostart") == 0)
             return IsProcessElevated() && InstallLayout::Equal(GetSelfPath(), program + L"\\PopKiller.Update.exe") &&
                 AutoStart::RemoveInstalledTasks(program) ? 0 : 1;
@@ -197,7 +197,8 @@ namespace
         if (argc == 4 && wcscmp(args[1], L"--set-autostart") == 0) {
             std::wstring_view mode(args[2]);
             if (mode != L"0" && mode != L"1" && mode != L"2") return 1;
-            return static_cast<int>(AutoStart::ApplyElevated(static_cast<AutoStart::StartupMode>(mode[0] - L'0'), args[3]));
+            auto result = AutoStart::ApplyElevated(static_cast<AutoStart::StartupMode>(mode[0] - L'0'), args[3]);
+            return static_cast<int>(AutoStart::HelperExitCode(result));
         }
         return {};
     }

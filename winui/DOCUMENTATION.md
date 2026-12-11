@@ -276,15 +276,13 @@ MutateRules([&](std::vector<Rule>& rules, std::vector<std::wstring>&) {
 
 ## AutoStart.h（开机自启）
 
-| 函数 | 输入 | 输出 | 说明/副作用 |
+| 函数 | 输入 | 输出 | 说明 |
 |---|---|---|---|
-| `IsEnabled()` | 无 | `bool` | 检查注册表 Run 键是否存在（含 StartupApproved） |
-| `EnableAutoStart()` | 无 | `bool` | 写入注册表 Run 键（当前用户） |
-| `DisableAutoStart()` | 无 | `bool` | 删除注册表 Run 键 |
-| `GetExePathQuoted()` | 无 | `std::wstring` | 生成带引号的 exe 路径（附 `--autostart`） |
-| `SyncPath()` | 无 | `void` | 已启用时用当前路径刷新注册表 |
+| `Mode()` | 无 | `StartupMode` | 查询关闭、普通自启或 PopKiller 管理的管理员自启 |
+| `SetMode(mode, hwnd)` | 模式和窗口句柄 | `Change` | 切换模式并确认结果。失败时保留原模式，原因回给界面提示 |
+| `SyncPath()` | 无 | `void` | 刷新普通自启的程序路径 |
 
-全局常量：`RunKeyPath`、`ApprovedPath`（StartupApproved 兼容）。MSI 卸载时由 `installer/CleanupCA` 删除该注册表值。
+普通自启使用当前账户的注册表启动项。管理员自启使用绑定该账户的登录任务。程序根据任务描述、启动配置和访问权限确认管理范围，手动任务由 Windows 任务计划程序管理。管理员自启要求程序装在安装器保护的目录中，失败时返回 `Step::Unprotected`。
 
 ## TrayIcon.h（系统托盘）
 
@@ -395,7 +393,7 @@ MutateRules([&](std::vector<Rule>& rules, std::vector<std::wstring>&) {
 | `ForceBlockToggle_Toggled(sender, args)` | 开关 | `void` | 写 `ForceBlock` 并同步引擎 |
 | `HeuristicModeCombo_SelectionChanged(sender, args)` | 下拉 | `void` | 下标↔模式映射（0/2/1）写 ini + Sync |
 | `VerboseLogToggle_Toggled(sender, args)` | 开关 | `void` | 写 `VerboseLog` + Sync |
-| `AutoStartToggle_Toggled(sender, args)` | 开关 | `void` | 调用 AutoStart::SetEnabled |
+| `AutoStartCombo_SelectionChanged(sender, args)` | 模式选择 | `void` | 调用 `AutoStart::SetMode` |
 | `MLHeuristicToggle_Toggled(sender, args)` | 开关 | `void` | 写 `MLHeuristic` + Sync |
 | `ToastNotifyToggle_Toggled(sender, args)` | 开关 | `void` | 写 `ToastNotify` + 同步引擎变量 |
 | `GameModeToggle_Toggled(sender, args)` | 开关 | `void` | 写 `GameMode` + 同步引擎变量（默认关） |
