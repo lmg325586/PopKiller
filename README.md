@@ -344,12 +344,12 @@
 
 1. Fork 本仓库；
 2. 编辑根目录下的 `community_rules.json`，按格式添加规则；
-3. 运行 `community_rules_sha256_updata.bat`（或 `scripts/Update-CommunitySha.ps1`）更新 SHA256 校验文件；
-4. 提交 PR，描述规则对应的弹窗来源和验证情况；
-5. 审核通过后合并，所有用户下次启动即可自动获取新规则。
+3. 提交 PR，描述规则对应的弹窗来源和验证情况；
+4. 审核通过后合并，所有用户下次启动即可自动获取新规则。
 
 > 注意：请勿提交针对正常软件的误杀规则。部分系统进程已内置白名单保护。
-> 更新规则后务必同时更新 `community_rules_sha256`，否则用户端会因校验失败而拒绝应用新规则。
+
+`community_rules_sha256` 由 CI 维护：推送改动 `community_rules.json` 后，工作流会自动算出新校验值并提交；PR 只校验不写回，不一致时在日志里给出期望值。本地想离线复核可用 `community_rules_sha256_updata.bat`（或 `scripts/Update-CommunitySha.ps1 -Check`），不必手动改这个文件。
 
 ---
 

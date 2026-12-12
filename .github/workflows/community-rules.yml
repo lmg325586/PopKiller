@@ -1,0 +1,61 @@
+name: community rules sha256
+
+# community_rules_sha256 由本工作流维护：推送到分支时自动跟随 community_rules.json 更新，
+# PR 只校验不写回（fork 拿不到写权限），不一致时把期望值打进日志。
+on:
+  push:
+    paths:
+      - community_rules.json
+      - community_rules_sha256
+      - .github/workflows/community-rules.yml
+  pull_request:
+    paths:
+      - community_rules.json
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sha256:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+
+      - name: 校验 community_rules_sha256
+        shell: bash
+        run: |
+          set -euo pipefail
+          want="SHA256:$(sha256sum community_rules.json | cut -d' ' -f1)"
+          have="$(tr -d '\r\n' < community_rules_sha256 2>/dev/null || true)"
+          echo "文件：${have:-<缺失>}"
+          echo "应为：$want"
+          if [ "$have" = "$want" ]; then
+            echo "一致，无需更新"
+            exit 0
+          fi
+          if [ -z "${GITHUB_HEAD_REF:-}" ]; then
+            echo "写入新的校验值"
+            printf '%s' "$want" > community_rules_sha256
+          fi
+          echo "MISMATCH=1" >> "$GITHUB_ENV"
+
+      - name: 提交校验值
+        if: env.MISMATCH == '1' && github.event_name != 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add community_rules_sha256
+          git commit -m "community_rules_sha256 跟随 community_rules.json 更新"
+          git push
+
+      - name: PR 校验失败
+        if: env.MISMATCH == '1' && github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          echo "::error::community_rules_sha256 与 community_rules.json 不一致。实际值见上一步日志，或把 community_rules_sha256 内容改为上一步打印的「应为」。"
+          exit 1
