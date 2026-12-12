@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE.txt)
 [![Release](https://img.shields.io/github/v/release/lmg325586/PopKiller?include_prereleases)]()
 <!-- ALL-CONTRIBUTORS-BADGE:START - Do not remove or modify this section -->
-[![All Contributors](https://img.shields.io/badge/all_contributors-1-orange.svg?style=flat-square)](#contributors-)
+[![All Contributors](https://img.shields.io/badge/all_contributors-2-orange.svg?style=flat-square)](#contributors-)
 <!-- ALL-CONTRIBUTORS-BADGE:END -->
 
 ---
@@ -586,6 +586,7 @@ PopKiller/
   <tbody>
     <tr>
       <td align="center" valign="top" width="14.28%"><a href="http://knightdf.cn"><img src="https://avatars.githubusercontent.com/u/97825853?v=4?s=100" width="100px;" alt="Knight Fang"/><br /><sub><b>Knight Fang</b></sub></a><br /><a href="https://github.com/lmg325586/PopKiller/commits?author=knight-de-ficus" title="Code">💻</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/Mission521"><img src="https://avatars.githubusercontent.com/u/64177832?v=4?s=100" width="100px;" alt="Mission521"/><br /><sub><b>Mission521</b></sub></a><br /><a href="https://github.com/lmg325586/PopKiller/commits?author=Mission521" title="Code">💻</a></td>
     </tr>
   </tbody>
 </table>
