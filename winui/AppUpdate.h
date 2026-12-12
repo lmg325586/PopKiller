@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include <functional>
 #include <string>
@@ -23,6 +23,8 @@ namespace AppUpdate
     bool Tick(bool inTray, std::function<bool(std::wstring const&)> const& notify);
     void CheckNow();
     void UpdateNow();
+    // 有可用更新时打开该版本的发布页，否则打开 Releases 列表
+    void OpenReleasePage();
     void SetAutomatic(bool enabled);
     View GetView();
 }

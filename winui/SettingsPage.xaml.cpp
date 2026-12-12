@@ -116,7 +116,6 @@ namespace winrt::winui::implementation
         auto setText = [](auto const& control, hstring const& value) {
             if (control.Text() != value) control.Text(value);
         };
-        setText(UpdateVersionText(), hstring(L"当前版本 " + view.version));
         setText(UpdateStatusText(), hstring(view.status));
         setText(UpdateResultText(), hstring(view.result));
         UpdateResultText().Visibility(view.result.empty() ? Visibility::Collapsed : Visibility::Visible);
@@ -141,6 +140,11 @@ namespace winrt::winui::implementation
     {
         AppUpdate::UpdateNow();
         RefreshUpdate();
+    }
+
+    void SettingsPage::UpdateNotesButton_Click(IInspectable const&, RoutedEventArgs const&)
+    {
+        AppUpdate::OpenReleasePage();
     }
 
     void SettingsPage::UpdateAutoToggle_Toggled(IInspectable const&, RoutedEventArgs const&)

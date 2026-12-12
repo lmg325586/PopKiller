@@ -350,12 +350,15 @@ namespace AppUpdate
         auto& state = GetState();
         if (state.Busy() || !state.available) return;
         if (state.CanInstall()) state.Download(true);
-        else
-        {
-            auto url = state.available->TagPage();
-            if (reinterpret_cast<INT_PTR>(::ShellExecuteW(nullptr, L"open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL)) <= 32)
-                state.status = L"无法打开浏览器，请访问项目的 GitHub Releases 页面。";
-        }
+        else OpenReleasePage();
+    }
+
+    void OpenReleasePage()
+    {
+        auto& state = GetState();
+        auto url = state.available ? state.available->TagPage() : std::wstring(ReleasesPage);
+        if (reinterpret_cast<INT_PTR>(::ShellExecuteW(nullptr, L"open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL)) <= 32)
+            state.status = L"无法打开浏览器，请访问项目的 GitHub Releases 页面。";
     }
 
     void SetAutomatic(bool enabled)

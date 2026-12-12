@@ -22,13 +22,13 @@
                         BorderThickness="1" CornerRadius="8" Padding="12,8">
                     <StackPanel Spacing="8">
                         <TextBlock Text="程序更新" Style="{StaticResource SubtitleTextBlockStyle}"/>
-                        <TextBlock x:Name="UpdateVersionText" TextWrapping="Wrap"/>
                         <TextBlock x:Name="UpdateStatusText" TextWrapping="Wrap"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                         <TextBlock x:Name="UpdateResultText" TextWrapping="Wrap" Visibility="Collapsed"/>
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <Button x:Name="UpdateCheckButton" Content="检查更新" Click="UpdateCheckButton_Click"/>
                             <Button x:Name="UpdateApplyButton" Content="立即更新" Click="UpdateApplyButton_Click"/>
+                            <Button x:Name="UpdateNotesButton" Content="查看更新内容" Click="UpdateNotesButton_Click"/>
                         </StackPanel>
                         <ToggleSwitch x:Name="UpdateAutoToggle" Header="托盘后台自动更新"
                                       OnContent="开" OffContent="关" Toggled="UpdateAutoToggle_Toggled"/>
