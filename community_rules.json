@@ -48,6 +48,10 @@
         { "list": "W", "conditions": [
             { "field": "exe",   "mode": "exact", "pattern": "steamwebhelper.exe" },
             { "field": "class", "mode": "exact", "pattern": "sdl_app" }
+        ] },
+        { "list": "W", "comment": "显卡录制叠加层", "conditions": [
+            { "field": "exe",   "mode": "exact", "pattern": "amdow.exe" },
+            { "field": "class", "mode": "exact", "pattern": "amddvroverlaywindowclass" }
         ] }
     ]
 }
