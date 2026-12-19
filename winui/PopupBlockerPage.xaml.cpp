@@ -431,6 +431,25 @@ namespace winrt::winui::implementation
 
     void PopupBlockerPage::RefreshList()
     {
+        if (!m_rulesScrollViewer) {
+            std::function<DependencyObject(DependencyObject)> walk =
+                [&](DependencyObject d) -> DependencyObject {
+                if (!d) return nullptr;
+                if (auto sv = d.try_as<Controls::ScrollViewer>()) return sv;
+                int n = Media::VisualTreeHelper::GetChildrenCount(d);
+                for (int i = 0; i < n; ++i) {
+                    auto r = walk(Media::VisualTreeHelper::GetChild(d, i));
+                    if (r) return r;
+                }
+                return nullptr;
+                };
+            if (auto found = walk(RulesList())) m_rulesScrollViewer = found.try_as<Controls::ScrollViewer>();
+        }
+        // 整表重建（改启用开关、编辑规则）时保留滚动位置与选中项
+        double savedOffset = m_rulesScrollViewer ? m_rulesScrollViewer.VerticalOffset() : 0.0;
+        int savedSelected = RulesList().SelectedIndex();
+        size_t prevVisible = m_visibleIndex.size();
+
         m_buildingRows = true;
         RulesList().Items().Clear();
         m_visibleIndex.clear();
@@ -512,6 +531,12 @@ namespace winrt::winui::implementation
             if (m_rules[i].fromCommunity) appendItem(i);
 
         m_buildingRows = false;
+        if (savedSelected >= 0 && savedSelected < static_cast<int>(RulesList().Items().Size()))
+            RulesList().SelectedIndex(savedSelected);
+        if (savedOffset > 0 && m_visibleIndex.size() == prevVisible) {
+            RulesList().UpdateLayout();
+            m_rulesScrollViewer.ChangeView(nullptr, savedOffset, nullptr, true);
+        }
         UpdateCommunityRestoreButtonVisibility();
     }
 

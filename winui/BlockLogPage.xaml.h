@@ -65,10 +65,10 @@ namespace winrt::winui::implementation
         void OpenRules_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
 
     private:
-        void Load(bool force = false);
+        void Load(bool force = false, bool keepScroll = false);
         void ReloadFromFile();
         winrt::fire_and_forget ClearLogWithConfirm();
-        void ApplyFilter();
+        void ApplyFilter(bool keepScroll = false);
         void Timer_Tick(winrt::Windows::Foundation::IInspectable const&, winrt::Windows::Foundation::IInspectable const&);
         void AddRuleFromSelection(bool whitelist);
 

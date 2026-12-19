@@ -137,6 +137,7 @@ namespace winrt::winui::implementation
 
         // 构建规则行时抑制 ToggleSwitch.Toggled 回调
         bool m_buildingRows{ false };
+        winrt::Microsoft::UI::Xaml::Controls::ScrollViewer m_rulesScrollViewer{ nullptr };
 
         size_t m_rightClickRealIndex{ (size_t)-1 };
 

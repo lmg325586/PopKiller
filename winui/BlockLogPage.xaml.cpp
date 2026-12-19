@@ -849,9 +849,12 @@ namespace winrt::winui::implementation
         }
     }
 
-    void BlockLogPage::ApplyFilter()
+    void BlockLogPage::ApplyFilter(bool keepScroll)
     {
         if (!LogList()) return;
+        // 标注等操作会整表重建；用户不在顶部时先记住滚动位置，重建完再恢复
+        double savedOffset = (keepScroll && m_logScrollViewer && !m_pinnedToTop)
+            ? m_logScrollViewer.VerticalOffset() : 0.0;
         m_inApplyFilter = true;
         LogList().Items().Clear();
         m_visibleGroups.clear();
@@ -886,6 +889,10 @@ namespace winrt::winui::implementation
         UpdateCountText();
         m_pendingNewCount = 0;
         SyncJumpButton();
+        if (savedOffset > 0) {
+            LogList().UpdateLayout();
+            m_logScrollViewer.ChangeView(nullptr, savedOffset, nullptr, true);
+        }
         m_inApplyFilter = false;
     }
 
@@ -989,7 +996,7 @@ namespace winrt::winui::implementation
         UpdateCountText();
     }
 
-    void BlockLogPage::Load(bool force)
+    void BlockLogPage::Load(bool force, bool keepScroll)
     {
         PopupBlocker::FlushLog();
         uint64_t t = LogWriteTime();
@@ -997,7 +1004,7 @@ namespace winrt::winui::implementation
             m_lastWrite = t;
             ReloadFromFile();
             SampleLabels::Load(m_labels);
-            ApplyFilter();
+            ApplyFilter(keepScroll);
         }
     }
 
@@ -1082,7 +1089,7 @@ namespace winrt::winui::implementation
         s.label = L"popup";
         m_labels[m_selectedRaw] = s;
         SampleLabels::Save(m_labels);
-        Load(true);
+        Load(true, true);
     }
 
     void BlockLogPage::MarkNotPopup_Click(IInspectable const& sender, RoutedEventArgs const&)
@@ -1094,7 +1101,7 @@ namespace winrt::winui::implementation
         s.label = L"notpopup";
         m_labels[m_selectedRaw] = s;
         SampleLabels::Save(m_labels);
-        Load(true);
+        Load(true, true);
     }
 
     void BlockLogPage::ExportSamples_Click(IInspectable const&, RoutedEventArgs const&)
