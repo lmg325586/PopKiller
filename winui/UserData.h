@@ -98,4 +98,20 @@ namespace UserData
         auto const& data = Directory();
         return data.empty() ? L"" : data + L"\\" + name;
     }
+
+    // 模型和日志/规则一样放数据目录；数据目录里还没有模型时，从程序目录自带的 StaticML 复制一份。
+    // 便携/旧布局的数据目录就是程序目录，源和目标是同一处，直接跳过。
+    inline std::wstring ModelDirectory()
+    {
+        auto const& data = Directory();
+        if (data.empty()) return L"";
+        auto target = data + L"\\StaticML";
+        EnsureDirectory(target);
+        auto source = ProgramDirectory() + L"\\StaticML";
+        if (!InstallLayout::Equal(source, target)) {
+            for (auto name : { L"popup_rf.onnx", L"popup_lr.onnx", L"popup_models.json" })
+                CopyMissing(source + L"\\" + name, target + L"\\" + name);
+        }
+        return target;
+    }
 }

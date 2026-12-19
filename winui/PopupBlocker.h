@@ -571,12 +571,11 @@ namespace PopupBlocker
 
     // ===== ML 模型在线更新（复用社区规则的 GitHub raw 拉取/校验方式）=====
 
+    // 模型在线更新的写入位置：受保护安装写程序目录会失败，统一写数据目录（加载时优先读它）
     inline std::wstring ModelDir()
     {
-        std::wstring p = GetSelfPath();
-        auto pos = p.find_last_of(L"\\/");
-        if (pos == std::wstring::npos) return L"StaticML\\";
-        return p.substr(0, pos + 1) + L"StaticML\\";
+        auto dir = UserData::ModelDirectory();
+        return dir.empty() ? std::wstring{} : dir + L"\\";
     }
 
     inline bool WriteFileBytes(std::wstring const& path, std::string const& bytes)
@@ -670,11 +669,13 @@ namespace PopupBlocker
                 }
                 else {
                     std::wstring dir = ModelDir();
-                    ::CreateDirectoryW(dir.c_str(), nullptr);
+                    if (!dir.empty()) ::CreateDirectoryW(dir.c_str(), nullptr);
                     struct MF { const wchar_t* name; const char* key; };
                     const MF files[] = { { L"popup_rf.onnx", "rf" }, { L"popup_lr.onnx", "lr" } };
-                    bool allOk = true;
+                    bool allOk = !dir.empty();
+                    if (!allOk) msg = L"模型目录不可用";
                     for (auto const& f : files) {
+                        if (!allOk) break;
                         std::string expect = j["sha256"].value(f.key, "");
                         HttpResponseMessage r = co_await client.GetAsync(
                             winrt::Windows::Foundation::Uri(base + f.name + tick));

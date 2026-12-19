@@ -9,6 +9,7 @@
 #include <iterator>
 #include <onnxruntime_cxx_api.h>
 #include "HeuristicScorer.h"
+#include "UserData.h"
 
 namespace HeuristicML
 {
@@ -107,13 +108,17 @@ namespace HeuristicML
         return std::wstring(v.begin(), v.end());
     }
 
-    // 只读 StaticML/popup_models.json 的版本号，不加载 ONNX（供设置页展示）。
+    // 模型目录统一在数据目录（与日志/规则同处）；首次调用时由 UserData 从程序目录复制一份
+    inline std::wstring ActiveModelDirectory()
+    {
+        return UserData::ModelDirectory();
+    }
+
+    // 只读 popup_models.json 的版本号，不加载 ONNX（供设置页展示）。
     inline std::wstring StaticModelVersion()
     {
-        std::wstring dir = GetSelfPath();
-        auto pos = dir.find_last_of(L"\\/");
-        if (pos != std::wstring::npos) dir = dir.substr(0, pos + 1);
-        return ReadModelVersion(dir + L"StaticML\\popup_models.json");
+        auto dir = ActiveModelDirectory();
+        return dir.empty() ? std::wstring{} : ReadModelVersion(dir + L"\\popup_models.json");
     }
 
     // ONNX 静态 ML 引擎：持有 rf/lr 两个会话；未加载（缺模型、维度不符、加载异常）即禁用 ML。
@@ -153,12 +158,14 @@ namespace HeuristicML
 
             if (!env) env = std::make_unique<Ort::Env>(ORT_LOGGING_LEVEL_WARNING, "PopKillerML");
 
-            std::wstring dir = GetSelfPath();
-            auto pos = dir.find_last_of(L"\\/");
-            dir = dir.substr(0, pos + 1) + L"StaticML\\";
+            std::wstring const dir = ActiveModelDirectory();
+            if (dir.empty()) {
+                WarnOnce(L"数据目录不可用，静态ML启发已禁用。");
+                return false;
+            }
 
-            std::wstring rfPath = dir + L"popup_rf.onnx";
-            std::wstring lrPath = dir + L"popup_lr.onnx";
+            std::wstring rfPath = dir + L"\\popup_rf.onnx";
+            std::wstring lrPath = dir + L"\\popup_lr.onnx";
             if (::GetFileAttributesW(rfPath.c_str()) == INVALID_FILE_ATTRIBUTES ||
                 ::GetFileAttributesW(lrPath.c_str()) == INVALID_FILE_ATTRIBUTES) {
                 std::wstring msg = L"ML 模型文件缺失，静态ML启发已禁用：\n" + rfPath + L"\n" + lrPath;
@@ -181,7 +188,7 @@ namespace HeuristicML
                     WarnOnce(L"ML 模型特征维度与当前版本不一致，请重新训练/更新模型；静态ML启发已禁用。");
                     return false;
                 }
-                m_version = ReadModelVersion(dir + L"popup_models.json");
+                m_version = ReadModelVersion(dir + L"\\popup_models.json");
                 if (!m_version.empty()) {
                     std::wstring vmsg = L"[PopKiller] ML 模型版本: " + m_version;
                     ::OutputDebugStringW(vmsg.c_str());
