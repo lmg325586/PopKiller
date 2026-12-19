@@ -17,8 +17,8 @@ from sklearn.ensemble import RandomForestClassifier, VotingClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.preprocessing import StandardScaler
 from sklearn.pipeline import Pipeline
-from sklearn.model_selection import StratifiedKFold, GroupKFold, cross_val_predict
-from sklearn.metrics import accuracy_score
+from sklearn.model_selection import StratifiedKFold, GroupKFold, StratifiedGroupKFold, cross_val_predict
+from sklearn.metrics import accuracy_score, roc_auc_score, average_precision_score
 from skl2onnx import convert_sklearn
 from skl2onnx.common.data_types import FloatTensorType
 from sklearn.svm import SVC
@@ -105,7 +105,7 @@ def build_models(spw: float, seed: int):
         n_estimators=200, class_weight="balanced",
         min_samples_leaf=2, random_state=seed)
     lr = lambda: Pipeline([("sc", StandardScaler()),
-                           ("lr", LogisticRegression(max_iter=1000, class_weight="balanced"))])
+                           ("lr", LogisticRegression(max_iter=1000, C=0.1, class_weight="balanced"))])
     models = {
         "rf": rf(),
         "lr": lr(),
@@ -236,6 +236,14 @@ def main():
 
     X = np.asarray(X, dtype=np.float32)
     y = np.asarray(y, dtype=np.int64)
+    uniq_idx, uniq_seen = [], set()
+    for i in range(len(X)):
+        k = tuple(float(t) for t in X[i])
+        if k in uniq_seen: continue
+        uniq_seen.add(k); uniq_idx.append(i)
+    if len(uniq_idx) < len(X):
+        print(f"去掉重复特征向量 {len(X) - len(uniq_idx)} 条")
+        X, y, records = X[uniq_idx], y[uniq_idx], [records[i] for i in uniq_idx]
     print(f"有效样本: {len(X)}  弹窗: {int(y.sum())}  非弹窗: {int(len(y) - y.sum())}")
 
     # 特征/泄漏诊断（仅报告，不删除样本）
@@ -284,6 +292,39 @@ def main():
 
     skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=seed)
     gkf = GroupKFold(n_splits=min(5, n_groups)) if n_groups >= 2 else skf
+
+    repeats = 5
+    rows_acc = {k: [] for k in ("rf", "lr", "rf_lr")}
+    for r in range(repeats):
+        cv = StratifiedGroupKFold(n_splits=min(5, n_groups), shuffle=True, random_state=seed + r) if n_groups >= 2 else skf
+        prob = {}
+        for name in ("rf", "lr"):
+            prob[name] = cross_val_predict(models[name], X, y, groups=groups if n_groups >= 2 else None,
+                                           cv=cv, method="predict_proba")[:, 1]
+        prob["rf_lr"] = prob["rf"] * prob["lr"]
+        lab = {k: (prob[k] >= 0.5).astype(int) for k in ("rf", "lr")}
+        lab["rf_lr"] = ((lab["rf"] == 1) & (lab["lr"] == 1)).astype(int)
+        for name in ("rf", "lr", "rf_lr"):
+            tp = int(((lab[name] == 1) & (y == 1)).sum())
+            fp = int(((lab[name] == 1) & (y == 0)).sum())
+            fn = int(((lab[name] == 0) & (y == 1)).sum())
+            rows_acc[name].append({
+                "acc": float(accuracy_score(y, lab[name])),
+                "popup_precision": tp / (tp + fp) if tp + fp else 0.0,
+                "popup_recall": tp / (tp + fn) if tp + fn else 0.0,
+                "auc": float(roc_auc_score(y, prob[name])),
+                "ap": float(average_precision_score(y, prob[name])),
+            })
+    print(f"== 分组5折×{repeats} 重复（mean±std，以此为准）==")
+    repeat_metrics = {}
+    repeat_summary = {}
+    for name, rows in rows_acc.items():
+        mean = {k: float(np.mean([x[k] for x in rows])) for k in rows[0]}
+        std = {k: float(np.std([x[k] for x in rows])) for k in rows[0]}
+        repeat_summary[name] = {k: round(v, 4) for k, v in mean.items()}
+        print(f"  {name:<6} acc={mean['acc']:.3f}±{std['acc']:.3f}  P={mean['popup_precision']:.3f}  "
+              f"R={mean['popup_recall']:.3f}  AUC={mean['auc']:.3f}±{std['auc']:.3f}  AP={mean['ap']:.3f}±{std['ap']:.3f}")
+    repeat_metrics = repeat_summary
 
     def eval_models(cv, tag):
         print(f"== 模型对比（{tag}）==")
@@ -354,7 +395,7 @@ def main():
         n_estimators=200, class_weight="balanced",
         min_samples_leaf=2, random_state=seed)
     lr_final = Pipeline([("sc", StandardScaler()),
-                         ("lr", LogisticRegression(max_iter=1000, class_weight="balanced"))])
+                         ("lr", LogisticRegression(max_iter=1000, C=0.1, class_weight="balanced"))])
     rf_final.fit(X, y)
     lr_final.fit(X, y)
 
@@ -425,7 +466,8 @@ def main():
         "seed": int(seed),
         "models": {"rf": rf_path.name, "lr": lr_path.name},
         "sha256": sha,
-        "metrics_group_cv": {k: group_metrics(v) for k, v in preds.items() if k in ("rf", "lr", "rf_lr")},
+        "cv": {"kind": "StratifiedGroupKFold", "folds": min(5, n_groups), "repeats": repeats},
+        "metrics_group_cv": repeat_metrics,
         "exported": exported,
     }
     info_path.write_text(json.dumps(info, ensure_ascii=False, indent=2), encoding="utf-8")

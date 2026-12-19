@@ -1,6 +1,6 @@
 {
-  "version": "26.10.3",
-  "trained_at": "2026-10-27T18:45:05",
+  "version": "26.12.1",
+  "trained_at": "2026-12-19T18:41:28",
   "feature_count": 27,
   "feature_names": [
     "r_owner",
@@ -31,34 +31,45 @@
     "parent_unknown",
     "same_proc_prev_fg"
   ],
-  "samples": 72,
-  "popup": 31,
-  "notpopup": 41,
-  "leak_groups": 64,
+  "samples": 70,
+  "popup": 33,
+  "notpopup": 37,
+  "leak_groups": 67,
   "seed": 42,
   "models": {
     "rf": "popup_rf.onnx",
     "lr": "popup_lr.onnx"
   },
   "sha256": {
-    "rf": "0b412ae0621b24b4f129a0e76f10d322d3482ad5effa4241d5f0112374c434cf",
-    "lr": "f0c9b8314f3f5465d4470980fa939dd1dc71c2bf63b8c1b02afdc786e22d191e"
+    "rf": "9a71c6f170afc205892991f78060d39c8798281c37a112c3c07b1e247144a79a",
+    "lr": "99dc6e23468abb01963f734385f616c012cc255969d1eb79b8218dff837384b3"
+  },
+  "cv": {
+    "kind": "StratifiedGroupKFold",
+    "folds": 5,
+    "repeats": 5
   },
   "metrics_group_cv": {
     "rf": {
-      "acc": 0.9167,
-      "popup_precision": 0.8571,
-      "popup_recall": 0.9677
+      "acc": 0.9114,
+      "popup_precision": 0.8641,
+      "popup_recall": 0.9636,
+      "auc": 0.9569,
+      "ap": 0.9427
     },
     "lr": {
-      "acc": 0.9028,
-      "popup_precision": 0.8529,
-      "popup_recall": 0.9355
+      "acc": 0.9171,
+      "popup_precision": 0.8821,
+      "popup_recall": 0.9515,
+      "auc": 0.9628,
+      "ap": 0.9484
     },
     "rf_lr": {
-      "acc": 0.9167,
-      "popup_precision": 0.8571,
-      "popup_recall": 0.9677
+      "acc": 0.9314,
+      "popup_precision": 0.9076,
+      "popup_recall": 0.9515,
+      "auc": 0.964,
+      "ap": 0.9503
     }
   },
   "exported": {
