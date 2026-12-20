@@ -36,6 +36,7 @@ namespace AppUpdate
         WinHttpSupport::HttpHandle connection{ nullptr, ::WinHttpCloseHandle };
         WinHttpSupport::HttpHandle request{ nullptr, ::WinHttpCloseHandle };
         DWORD status{};
+        DWORD winError{};   // 失败时记下 WinHTTP 错误码，供调用方判断能否重试
 
         std::wstring Header(DWORD query, const wchar_t* name = WINHTTP_HEADER_NAME_BY_INDEX) const
         {
@@ -81,7 +82,8 @@ namespace AppUpdate
         response.connection.reset(::WinHttpConnect(session, host.c_str(), INTERNET_DEFAULT_HTTPS_PORT, 0));
         if (!response.connection)
         {
-            error = HttpError(::GetLastError());
+            response.winError = ::GetLastError();
+            error = HttpError(response.winError);
             return false;
         }
         response.request.reset(::WinHttpOpenRequest(response.connection.get(), L"GET", path.c_str(),
@@ -95,7 +97,8 @@ namespace AppUpdate
             !::WinHttpQueryHeaders(response.request.get(), WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
                 WINHTTP_HEADER_NAME_BY_INDEX, &response.status, &bytes, WINHTTP_NO_HEADER_INDEX))
         {
-            error = HttpError(::GetLastError());
+            response.winError = ::GetLastError();
+            error = HttpError(response.winError);
             return false;
         }
         return true;
@@ -103,14 +106,32 @@ namespace AppUpdate
 
     inline WinHttpSupport::HttpHandle UpdateSession(std::wstring& error)
     {
-        auto session = WinHttpSupport::OpenSession(L"PopKiller-Update", 8000);
+        auto session = WinHttpSupport::OpenSession(L"PopKiller-Update", 15000);
         if (!session) error = HttpError(::GetLastError());
         else if (!WinHttpSupport::EnableTls12(session.get()))
         {
             error = L"系统无法启用 TLS 1.2，请检查 Windows 更新和 TLS 设置。";
             session.reset();
         }
+        else WinHttpSupport::ApplySystemProxy(session.get(), L"https://api.github.com/");
         return session;
+    }
+
+    // 连接被重置/超时/握手失败等瞬时网络问题值得重试；HTTP 状态码错误、证书错误不重试
+    inline bool Retryable(DWORD error)
+    {
+        switch (error)
+        {
+        case ERROR_WINHTTP_TIMEOUT:
+        case ERROR_WINHTTP_NAME_NOT_RESOLVED:
+        case ERROR_WINHTTP_CANNOT_CONNECT:
+        case ERROR_WINHTTP_CONNECTION_ERROR:
+        case ERROR_WINHTTP_SECURE_FAILURE:
+        case ERROR_WINHTTP_SECURE_CHANNEL_ERROR:
+            return true;
+        default:
+            return false;
+        }
     }
 
     inline uint64_t RateLimitRetry(HttpResponse const& response)
@@ -141,30 +162,59 @@ namespace AppUpdate
         constexpr wchar_t headers[] = L"Accept: application/vnd.github+json";
         for (unsigned page = 1; page <= 50; ++page)
         {
-            HttpResponse response;
             auto url = L"https://api.github.com/repos/" + std::wstring(Repo) + L"/releases?per_page=30&page=" + std::to_wstring(page);
-            if (!Get(session.get(), url, headers, response, result.error, false)) return result;
+            HttpResponse response;
+            std::string body;
+            std::wstring pageError;
+            for (int attempt = 0; ; ++attempt)
+            {
+                // 连接 api.github.com 可能被中间网络直接重置，重试几次通常能过
+                if (attempt) ::Sleep(300u * static_cast<DWORD>(attempt));
+                response = HttpResponse{};
+                body.clear();
+                if (!Get(session.get(), url, headers, response, pageError, false))
+                {
+                    if (attempt < 3 && Retryable(response.winError)) continue;
+                    result.error = pageError;
+                    return result;
+                }
+                if (response.status != 200) break;
+                bool readOk = true;
+                char buffer[16384];
+                for (;;)
+                {
+                    if (::GetTickCount64() >= deadline)
+                    {
+                        result.error = L"读取 GitHub 发布列表超时。";
+                        return result;
+                    }
+                    DWORD read{};
+                    if (!::WinHttpReadData(response.request.get(), buffer, sizeof(buffer), &read))
+                    {
+                        response.winError = ::GetLastError();
+                        pageError = HttpError(response.winError);
+                        readOk = false;
+                        break;
+                    }
+                    if (!read) break;
+                    if (body.size() + read > 8 * 1024 * 1024)
+                    {
+                        result.error = L"GitHub 发布列表超过大小上限。";
+                        return result;
+                    }
+                    body.append(buffer, read);
+                }
+                if (readOk) break;
+                if (attempt < 3 && Retryable(response.winError)) continue;
+                result.error = pageError;
+                return result;
+            }
             if (response.status != 200)
             {
                 result.retryUntil = RateLimitRetry(response);
                 result.error = result.retryUntil ? L"GitHub 限制了更新请求，请稍后重试。" :
                     L"GitHub 返回 HTTP " + std::to_wstring(response.status) + L"。";
                 return result;
-            }
-
-            std::string body;
-            char buffer[16384];
-            for (;;)
-            {
-                if (::GetTickCount64() >= deadline)
-                    return { {}, L"读取 GitHub 发布列表超时。" };
-                DWORD read{};
-                if (!::WinHttpReadData(response.request.get(), buffer, sizeof(buffer), &read))
-                    return { {}, HttpError(::GetLastError()) };
-                if (!read) break;
-                if (body.size() + read > 8 * 1024 * 1024)
-                    return { {}, L"GitHub 发布列表超过大小上限。" };
-                body.append(buffer, read);
             }
             if (!ReadReleasePage(body, current, result.release))
                 return { {}, L"无法解析 GitHub 发布列表。" };
@@ -185,7 +235,14 @@ namespace AppUpdate
         for (unsigned redirects = 0; redirects <= 4; ++redirects)
         {
             HttpResponse response;
-            if (!Get(session.get(), url, WINHTTP_NO_ADDITIONAL_HEADERS, response, error, true)) return error;
+            for (int attempt = 0; ; ++attempt)
+            {
+                if (attempt) ::Sleep(300u * static_cast<DWORD>(attempt));
+                response = HttpResponse{};
+                if (Get(session.get(), url, WINHTTP_NO_ADDITIONAL_HEADERS, response, error, true)) break;
+                if (attempt < 3 && Retryable(response.winError)) continue;
+                return error;
+            }
             if (response.status == 301 || response.status == 302 || response.status == 303 ||
                 response.status == 307 || response.status == 308)
             {
