@@ -85,7 +85,7 @@ Source: "{#StageDir}\{#UpdateExe}"; Flags: dontcopy
 Source: "{#StageDir}\{#UpdateExe}"; DestDir: "{code:ProgramDir}"; Flags: ignoreversion
 ; 旧快捷方式指向 {app}\winui.exe：放一个同名的更新助手做转发，升级后仍能启动
 Source: "{#StageDir}\{#UpdateExe}"; DestDir: "{app}"; DestName: "{#AppExe}"; Flags: ignoreversion; Check: UseProtectedLayout
-Source: "{#StageDir}\*"; DestDir: "{code:ProgramDir}"; Excludes: "\StaticML,\StaticML\*,\logs,\logs\*,\crashpad,\crashpad\*,\crashpad_handler.exe,\{#UpdateExe},\rules.json,\rules.json.bak,\rules.json.corrupt-*,\winui.ini,\labels.json,*.log,*.dmp,\blocklog.txt,\notifydiag.txt"; Flags: ignoreversion recursesubdirs createallsubdirs solidbreak
+Source: "{#StageDir}\*"; DestDir: "{code:ProgramDir}"; Excludes: "\StaticML,\StaticML\*,\logs,\logs\*,\crashpad,\crashpad\*,\{#UpdateExe},\rules.json,\rules.json.bak,\rules.json.corrupt-*,\winui.ini,\labels.json,*.log,*.dmp,\blocklog.txt,\notifydiag.txt"; Flags: ignoreversion recursesubdirs createallsubdirs solidbreak
 Source: "{#StageDir}\StaticML\*"; DestDir: "{code:ProgramDir}\StaticML"; Flags: ignoreversion recursesubdirs skipifsourcedoesntexist; Check: InstallInitialModels
 
 Source: "{#SourcePath}\..\LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion

@@ -69,7 +69,7 @@ New-Item -ItemType Directory -Force -Path $stage | Out-Null
 try {
     Write-Host "复制输出到舞台：$stage"
     foreach ($item in Get-ChildItem -LiteralPath $AppOutput | Where-Object {
-        $_.Name -notin @('logs', 'crashpad', 'crashpad_handler.exe')
+        $_.Name -notin @('logs', 'crashpad')
     }) {
         Copy-Item -LiteralPath $item.FullName -Destination $stage -Recurse -Force
     }

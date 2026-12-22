@@ -32,7 +32,7 @@
 #pragma comment(lib, "user32.lib")
 
 // 用 Crashpad 做崩溃转储：启动早期拉起同目录的 crashpad_handler.exe，
-// 原生崩溃由 handler 写入 <exe 目录>\crashpad\；XAML/托管异常走 ReportFatal。
+// 原生崩溃由 handler 写入数据目录的 crashpad\；XAML/托管异常走 ReportFatal。
 // handler 缺失时整体静默禁用，不影响主程序启动。
 namespace CrashpadReport
 {
@@ -110,7 +110,9 @@ namespace CrashpadReport
             std::wstring handler = dir + L"crashpad_handler.exe";
             if (::GetFileAttributesW(handler.c_str()) == INVALID_FILE_ATTRIBUTES) return false;
 
-            DatabaseDir = dir + L"crashpad";
+            // 转储目录放数据目录（与日志同处）：受保护布局的程序目录只读，handler 写不进去
+            DatabaseDir = UserData::Path(L"crashpad");
+            if (DatabaseDir.empty()) DatabaseDir = dir + L"crashpad";
             ::CreateDirectoryW(DatabaseDir.c_str(), nullptr);
 
             // handler 会在所有模块里找第一个非 kUnset 的 CrashpadInfo：显式设为 kEnabled，
