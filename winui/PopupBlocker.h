@@ -44,7 +44,7 @@ namespace PopupBlocker
     inline constexpr size_t kWildcardMaxLen = 128;               // 通配符模式最大长度
     inline constexpr size_t kWildcardMaxStars = 16;              // 通配符 * 数量上限
     inline constexpr size_t kSha256HexLen = 64;                  // SHA256 十六进制串长度
-    inline constexpr UINT kFullscreenPollIntervalMs = 1000;      // 全屏状态轮询间隔
+    inline constexpr UINT kFullscreenPollIntervalMs = 250;       // 全屏状态轮询间隔（游戏模式下的响应上限）
     inline constexpr DWORD kReadyWaitMs = 2000;                  // 等待工作线程就绪超时
     inline constexpr int kMsPerMinute = 60000;                   // 每分钟毫秒数
     inline constexpr unsigned long long kNewlyCreatedWindowMs = 5000;   // 新创建进程判定窗口
@@ -1196,14 +1196,19 @@ namespace PopupBlocker
         // 全屏游戏期间：仅当拦截引擎运行时，刚创建、非白名单的进程抢夺前台/新建可见顶层窗
         // → 焦点窃取，直接拦截（静默，不弹通知）。SHOW 分支抢在激活前隐藏，降低游戏退出全屏概率；
         // 拦截后尝试把前台还给游戏。
+        // 刚切全屏时轮询缓存可能尚未刷新：SHOW 事件到达时前台通常还是被抢的游戏窗口，
+        // 补采样一次，避免这段盲区把弹窗漏给常规评估。
+        if (Running.load() && GameMode && idEvent == EVENT_OBJECT_SHOW && !InFullscreenGame())
+            detail::UpdateFullscreenState();
+
         if (Running.load()
             && GameMode
             && InFullscreenGame()
             && (idEvent == EVENT_SYSTEM_FOREGROUND || idEvent == EVENT_OBJECT_SHOW)
+            && detail::IsNewlyCreated(hwnd)   // 先查进程年龄，旧进程直接跳过后续规则匹配
+            && hwnd != detail::LastFullscreenHwnd
             && !detail::IsInfraWindow(hwnd)
-            && detail::Match(hwnd) != kFlagWhite
-            && detail::IsNewlyCreated(hwnd)
-            && hwnd != detail::LastFullscreenHwnd)
+            && detail::Match(hwnd) != kFlagWhite)
         {
             detail::EventVerdict fs = detail::MakeFocusStealVerdict();
             detail::WriteEventLog(hwnd, idEvent, fs);
