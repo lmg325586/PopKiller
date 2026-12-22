@@ -27,6 +27,7 @@ namespace WindowPicker
         inline HWND TargetHwnd{};
         inline ULONGLONG StartTick = 0;
         inline std::function<void(PickResult)> OnPicked;
+        inline bool DragMode = false;   // 按住拖动选取：松开即选中，不做点击时长过滤
 
         inline LRESULT CALLBACK FrameProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
         {
@@ -137,6 +138,7 @@ namespace WindowPicker
         {
             HWND t = TargetHwnd;
             TargetHwnd = nullptr;
+            DragMode = false;
             if (OverlayHwnd) {
                 ::UnregisterHotKey(OverlayHwnd, 1);  // 即使注册失败也无害
                 ::ReleaseCapture();                  // 释放鼠标捕获
@@ -172,6 +174,16 @@ namespace WindowPicker
 
                 // 排除自身和框架窗口
                 if (t == FrameHwnd || t == h) t = TargetHwnd;
+                // 本进程窗口与桌面不作为目标（拖动起点在本程序的按钮上）
+                if (t)
+                {
+                    DWORD pid = 0;
+                    ::GetWindowThreadProcessId(t, &pid);
+                    HWND root = ::GetAncestor(t, GA_ROOT);
+                    if (pid == ::GetCurrentProcessId() || !root ||
+                        root == ::GetDesktopWindow() || root == ::GetShellWindow())
+                        t = nullptr;
+                }
                 if (t != TargetHwnd)
                 {
                     TargetHwnd = t;
@@ -186,7 +198,9 @@ namespace WindowPicker
                 return 0;
 
             case WM_LBUTTONUP:
-                if (::GetTickCount64() - StartTick > 200)
+                if (DragMode)
+                    Teardown(TargetHwnd != nullptr);   // 拖动模式：松开即选中，没拖到窗口则取消
+                else if (::GetTickCount64() - StartTick > 200)
                     Teardown(true);
                 return 0;
 
@@ -204,10 +218,12 @@ namespace WindowPicker
         }
     }
 
-    inline void Start(HWND /*mainHwnd*/, std::function<void(PickResult)> cb)
+    inline void Start(HWND /*mainHwnd*/, std::function<void(PickResult)> cb, bool drag = false)
     {
         detail::OnPicked = std::move(cb);
         if (detail::OverlayHwnd && ::IsWindowVisible(detail::OverlayHwnd)) return;
+        // 拖动模式要求左键仍按住；否则多半是快速点击，不进入选窗
+        if (drag && !(::GetAsyncKeyState(VK_LBUTTON) & 0x8000)) return;
 
         detail::EnsureFrame();
         detail::EnsureOverlay();
@@ -221,6 +237,7 @@ namespace WindowPicker
         }
 
         detail::TargetHwnd = nullptr;
+        detail::DragMode = drag;
         detail::StartTick = ::GetTickCount64();
 
         ::ShowWindow(detail::OverlayHwnd, SW_SHOW);

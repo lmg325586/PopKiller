@@ -34,6 +34,10 @@ namespace winrt::winui::implementation
             winrt::Microsoft::UI::Xaml::RoutedEventArgs const& args);
         void AddCondition_Click(winrt::Windows::Foundation::IInspectable const& sender,
             winrt::Microsoft::UI::Xaml::RoutedEventArgs const& args);
+        void AdvancedMode_Changed(winrt::Windows::Foundation::IInspectable const& sender,
+            winrt::Microsoft::UI::Xaml::RoutedEventArgs const& args);
+        void DragPick_PointerPressed(winrt::Windows::Foundation::IInspectable const& sender,
+            winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const& args);
 
         winrt::Microsoft::UI::Xaml::DispatcherTimer m_statusTimer{ nullptr };
         void StatusTimer_Tick(winrt::Windows::Foundation::IInspectable const& sender,
@@ -101,6 +105,10 @@ namespace winrt::winui::implementation
         std::vector<ConditionItem> ReadConditions(bool editArea);
         void PopulateConditions(bool editArea, std::vector<ConditionItem> const& conds);
         void UpdateAddConditionButtons();
+        void ApplyAddRuleMode();
+        void BeginSimpleDragPick();
+        void ApplySimplePick(std::wstring const& exe, std::wstring const& title);
+        bool m_advancedAdd{ false };   // 添加规则：高级模式（完整条件编辑）；关=普通拖动选取
         std::wstring ConditionLabel(ConditionItem const& c) const;
         std::wstring RuleDisplay(RuleItem const& r) const;
 

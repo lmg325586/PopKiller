@@ -5,6 +5,7 @@
 #include "App.xaml.h"
 #include "RuleIOPage.xaml.h"
 #include <microsoft.ui.xaml.window.h>
+#include <winrt/Microsoft.UI.Input.h>
 #include <algorithm>
 #if __has_include("PopupBlockerPage.g.cpp")
 #include "PopupBlockerPage.g.cpp"
@@ -93,6 +94,12 @@ namespace winrt::winui::implementation
         this->NavigationCacheMode(Navigation::NavigationCacheMode::Disabled);
 
         AddConditionRow(false, ConditionItem{});
+
+        // 添加规则模式：默认普通（拖动选取），勾选「高级模式」恢复完整条件编辑
+        m_advancedAdd = AppSettings::ReadInt(L"Blocker", L"AddRuleAdvanced", 0) == 1;
+        AdvancedModeCheck().IsChecked(box_value(m_advancedAdd)
+            .try_as<winrt::Windows::Foundation::IReference<bool>>());
+        ApplyAddRuleMode();
 
         m_statusTimer = DispatcherTimer();
         m_statusTimer.Interval(std::chrono::milliseconds{ kStatusTimerMs });
@@ -390,6 +397,75 @@ namespace winrt::winui::implementation
     {
         if (m_addRows.size() >= kMaxConditions) return;
         AddConditionRow(false, ConditionItem{});
+    }
+
+    void PopupBlockerPage::AdvancedMode_Changed(IInspectable const&, RoutedEventArgs const&)
+    {
+        auto ref = AdvancedModeCheck().IsChecked();
+        m_advancedAdd = ref ? ref.GetBoolean() : false;
+        AppSettings::WriteInt(L"Blocker", L"AddRuleAdvanced", m_advancedAdd ? 1 : 0);
+        ApplyAddRuleMode();
+    }
+
+    void PopupBlockerPage::ApplyAddRuleMode()
+    {
+        bool adv = m_advancedAdd;
+        AddConditionButton().Visibility(adv ? Visibility::Visible : Visibility::Collapsed);
+        AddConditionsPanel().Visibility(adv ? Visibility::Visible : Visibility::Collapsed);
+        CommentInput().Visibility(adv ? Visibility::Visible : Visibility::Collapsed);
+        PickButton().Visibility(adv ? Visibility::Visible : Visibility::Collapsed);
+        SimpleAddPanel().Visibility(adv ? Visibility::Collapsed : Visibility::Visible);
+
+        // 切换模式丢弃上一种模式的临时输入，避免隐藏的条件被「添加」提交
+        PopulateConditions(false, std::vector<ConditionItem>{ ConditionItem{} });
+        PickInfo().Text(L"");
+        PickInfo().Foreground(Media::SolidColorBrush(kTextDimColor));
+    }
+
+    void PopupBlockerPage::DragPick_PointerPressed(IInspectable const&,
+        winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const& args)
+    {
+        if (!args.GetCurrentPoint(DragPickButton()).Properties().IsLeftButtonPressed()) return;
+        // 延后到按钮指针事件处理完再接管鼠标捕获，否则会被按钮自己的捕获覆盖
+        DispatcherQueue().TryEnqueue([weakThis = get_weak()]()
+            {
+                if (auto self = weakThis.get()) self->BeginSimpleDragPick();
+            });
+    }
+
+    void PopupBlockerPage::BeginSimpleDragPick()
+    {
+        // 左键仍按住才进入拖动选窗；快速点击（已松开）直接忽略
+        if (!(::GetAsyncKeyState(VK_LBUTTON) & 0x8000)) return;
+
+        auto window = winrt::winui::implementation::App::window;
+        if (!window) return;
+        auto native = window.try_as<::IWindowNative>();
+        HWND hwnd{};
+        if (!native || FAILED(native->get_WindowHandle(&hwnd)) || !hwnd) return;
+
+        WindowPicker::Start(hwnd, [weakThis = get_weak()](WindowPicker::PickResult r)
+            {
+                if (auto self = weakThis.get())
+                    self->ApplySimplePick(r.exe.empty() ? r.processPath : r.exe, r.title);
+            }, true);
+    }
+
+    void PopupBlockerPage::ApplySimplePick(std::wstring const& exe, std::wstring const& title)
+    {
+        if (exe.empty())
+        {
+            PickInfo().Text(L"⚠ 没有识别到窗口进程，请重试。");
+            PickInfo().Foreground(Media::SolidColorBrush(kWarnColor));
+            return;
+        }
+
+        // 普通模式固定为「进程 精确」单条件，不暴露字段/模式组合
+        PopulateConditions(false, std::vector<ConditionItem>{ ConditionItem{ 0, 1, exe } });
+        PickInfo().Text(L"已填入：进程 精确 " + exe +
+            (title.empty() ? L"" : L"（弹窗标题：" + title + L"）") +
+            L"\n点击「添加」保存规则。");
+        PickInfo().Foreground(Media::SolidColorBrush(kTextDimColor));
     }
 
     void PopupBlockerPage::ReloadRulesFromEngine()
@@ -731,6 +807,12 @@ namespace winrt::winui::implementation
     {
         std::vector<ConditionItem> conds = ReadConditions(false);
         if (conds.empty()) conds.push_back(ConditionItem{});
+
+        if (!m_advancedAdd && conds.size() == 1 && conds[0].pattern.empty()) {
+            PickInfo().Text(L"⚠ 请先把「拖动选取窗口」按钮拖到目标弹窗上。");
+            PickInfo().Foreground(Media::SolidColorBrush(kWarnColor));
+            return;
+        }
 
         for (auto const& c : conds) {
             if (c.fieldType != kRandomClassField && c.pattern.empty()) {
