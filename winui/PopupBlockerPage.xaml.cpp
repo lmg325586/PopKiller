@@ -841,10 +841,27 @@ namespace winrt::winui::implementation
                 if (value.empty()) value = r.exe;
 
                 row->patternBox.Text(hstring(value));
+
+                std::wstring judgement;
+                if (r.hwnd && ::IsWindow(r.hwnd)) {
+                    auto features = HeuristicScorer::ExtractFeatures(r.hwnd);
+                    std::wstring detail;
+                    int score = HeuristicScorer::ScoreWindow(features, detail);
+                    judgement = L"heuristic: " + std::to_wstring(score);
+                    if (!detail.empty()) judgement += L" (" + detail + L")";
+                    judgement += L"\nml: ";
+                    if (!PopupBlocker::MLHeuristic) judgement += L"未启用";
+                    else if (HeuristicML::GetInstance().Version().empty()) judgement += L"模型未加载";
+                    else if (score < PopupBlocker::kMLArbitrationLow || score > PopupBlocker::kMLArbitrationHigh)
+                        judgement += L"跳过（分数不在仲裁区间）";
+                    else judgement += HeuristicML::GetInstance().Predict(r.hwnd, 0) ? L"弹窗" : L"非弹窗";
+                }
+
                 PickInfo().Text(L"exe: " + r.exe +
                     L"\npath: " + r.processPath +
                     L"\nclass: " + r.className +
-                    L"\ntitle: " + r.title);
+                    L"\ntitle: " + r.title +
+                    (judgement.empty() ? L"" : L"\n" + judgement));
                 PickInfo().Foreground(Media::SolidColorBrush(
                     kTextDimColor));
             });

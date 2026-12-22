@@ -17,6 +17,7 @@ namespace WindowPicker
         std::wstring processPath;
         std::wstring title;
         std::wstring className;
+        HWND hwnd{};   // 供调用方复算启发式/ML 判定；选择结束后窗口可能已销毁，仅作候选查询
     };
 
     namespace detail
@@ -149,6 +150,7 @@ namespace WindowPicker
                 r.processPath = PopupBlocker::detail::GetProcessPath(t);
                 r.title = PopupBlocker::detail::GetTitle(t);
                 r.className = PopupBlocker::detail::GetClass(t);
+                r.hwnd = t;
                 OnPicked(r);
             }
         }
