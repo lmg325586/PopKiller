@@ -26,11 +26,14 @@ namespace WindowPicker
     namespace detail
     {
         inline HWND FrameHwnd{};
+        inline HWND CrossHwnd{};
         inline HWND TargetHwnd{};
         inline HWND PendingHwnd{};
         inline HHOOK MouseHook{};
         inline HHOOK KeyHook{};
         inline bool DragMode = false;   // 拖动模式：松开左键即选中
+        inline bool CrossPainted = false;
+        inline constexpr int kCrossSize = 40;   // 跟随光标的十字准星窗口边长（物理像素）
         inline std::function<void(PickResult)> OnPicked;
 
         inline void PaintFrame()
@@ -95,6 +98,87 @@ namespace WindowPicker
             PaintFrame();
         }
 
+        inline void EnsureCross()
+        {
+            if (CrossHwnd) return;
+            WNDCLASSW wc{};
+            wc.lpfnWndProc = ::DefWindowProcW;
+            wc.hInstance = ::GetModuleHandleW(nullptr);
+            wc.lpszClassName = L"WinuiPickerCross";
+            ::RegisterClassW(&wc);
+            CrossHwnd = ::CreateWindowExW(
+                WS_EX_TOOLWINDOW | WS_EX_TOPMOST |
+                WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE,
+                L"WinuiPickerCross", nullptr, WS_POPUP | WS_DISABLED,
+                0, 0, kCrossSize, kCrossSize, nullptr, nullptr, wc.hInstance, nullptr);
+        }
+
+        inline void PaintCross()
+        {
+            const int s = kCrossSize, c = s / 2;
+            HDC dcScreen = ::GetDC(nullptr);
+            HDC dcMem = ::CreateCompatibleDC(dcScreen);
+            BITMAPINFO bi{};
+            bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+            bi.bmiHeader.biWidth = s;
+            bi.bmiHeader.biHeight = -s;
+            bi.bmiHeader.biPlanes = 1;
+            bi.bmiHeader.biBitCount = 32;
+            bi.bmiHeader.biCompression = BI_RGB;
+            void* bits = nullptr;
+            HBITMAP bmp = ::CreateDIBSection(dcScreen, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+            if (!bmp || !bits)
+            {
+                if (bmp) ::DeleteObject(bmp);
+                ::DeleteDC(dcMem);
+                ::ReleaseDC(nullptr, dcScreen);
+                return;
+            }
+            HGDIOBJ old = ::SelectObject(dcMem, bmp);
+
+            ::memset(bits, 0, static_cast<size_t>(s) * s * 4);
+            DWORD* px = static_cast<DWORD*>(bits);
+            const DWORD accent = (255u << 24) | (215u << 16) | (120u << 8) | 0u;
+            const DWORD outline = (200u << 24);   // 黑色描边，半透明（预乘 alpha，黑色 RGB 为 0）
+            auto rect = [&](int x0, int y0, int x1, int y1, DWORD col)
+            {
+                for (int y = y0; y <= y1; ++y)
+                    for (int x = x0; x <= x1; ++x)
+                        if (x >= 0 && x < s && y >= 0 && y < s) px[y * s + x] = col;
+            };
+            // 先描边再画主体：十字中心留空，两横两竖各 4 段
+            rect(c - 18, c - 2, c + 18, c + 2, outline);
+            rect(c - 2, c - 18, c + 2, c + 18, outline);
+            rect(c - 5, c - 4, c + 5, c + 4, 0);   // 清空中心区域
+            rect(c - 4, c - 5, c + 4, c + 5, 0);
+            rect(c - 17, c - 1, c - 5, c + 1, accent);
+            rect(c + 5, c - 1, c + 17, c + 1, accent);
+            rect(c - 1, c - 17, c + 1, c - 5, accent);
+            rect(c - 1, c + 5, c + 1, c + 17, accent);
+
+            RECT wr{};
+            ::GetWindowRect(CrossHwnd, &wr);
+            POINT dst{ wr.left, wr.top };
+            SIZE size{ s, s };
+            POINT src{ 0, 0 };
+            BLENDFUNCTION bf{ AC_SRC_OVER, 0, 255, AC_SRC_ALPHA };
+            ::UpdateLayeredWindow(CrossHwnd, dcScreen, &dst, &size, dcMem, &src, 0, &bf, ULW_ALPHA);
+
+            ::SelectObject(dcMem, old);
+            ::DeleteObject(bmp);
+            ::DeleteDC(dcMem);
+            ::ReleaseDC(nullptr, dcScreen);
+        }
+
+        inline void MoveCross(POINT pt)
+        {
+            if (!CrossHwnd) return;
+            ::SetWindowPos(CrossHwnd, HWND_TOPMOST,
+                pt.x - kCrossSize / 2, pt.y - kCrossSize / 2, kCrossSize, kCrossSize,
+                SWP_NOACTIVATE | SWP_SHOWWINDOW);
+            if (!CrossPainted) { PaintCross(); CrossPainted = true; }
+        }
+
         inline void DeliverPending()
         {
             HWND t = PendingHwnd;
@@ -142,6 +226,7 @@ namespace WindowPicker
             if (MouseHook) { ::UnhookWindowsHookEx(MouseHook); MouseHook = nullptr; }
             if (KeyHook) { ::UnhookWindowsHookEx(KeyHook); KeyHook = nullptr; }
             if (FrameHwnd) ::ShowWindow(FrameHwnd, SW_HIDE);
+            if (CrossHwnd) ::ShowWindow(CrossHwnd, SW_HIDE);
             if (t && OnPicked && FrameHwnd)
             {
                 PendingHwnd = t;
@@ -156,7 +241,7 @@ namespace WindowPicker
             {
                 HWND root = ::GetAncestor(t, GA_ROOT);
                 if (root) t = root;
-                if (t == FrameHwnd || t == ::GetDesktopWindow() || t == ::GetShellWindow())
+                if (t == FrameHwnd || t == CrossHwnd || t == ::GetDesktopWindow() || t == ::GetShellWindow())
                     t = nullptr;
             }
             if (t)
@@ -181,6 +266,7 @@ namespace WindowPicker
                 {
                 case WM_MOUSEMOVE:
                     UpdateTarget(ms->pt);
+                    MoveCross(ms->pt);
                     break;
                 case WM_LBUTTONDOWN:
                     if (!DragMode)
@@ -231,9 +317,12 @@ namespace WindowPicker
 
         detail::EnsureFrame();
         if (!detail::FrameHwnd) return;
+        detail::EnsureCross();
 
         detail::TargetHwnd = nullptr;
         detail::DragMode = drag;
+        POINT cur{};
+        if (::GetCursorPos(&cur)) detail::MoveCross(cur);
         HINSTANCE inst = ::GetModuleHandleW(nullptr);
         detail::MouseHook = ::SetWindowsHookExW(WH_MOUSE_LL, detail::MouseProc, inst, 0);
         detail::KeyHook = ::SetWindowsHookExW(WH_KEYBOARD_LL, detail::KeyProc, inst, 0);
