@@ -234,22 +234,50 @@ namespace WindowPicker
             }
         }
 
+        inline bool IsPickerTarget(HWND h, POINT pt)
+        {
+            if (!h || !::IsWindowVisible(h) || ::IsIconic(h) || !::IsWindowEnabled(h)) return false;
+            if (h == FrameHwnd || h == CrossHwnd || h == ::GetDesktopWindow() || h == ::GetShellWindow()) return false;
+            LONG ex = ::GetWindowLongW(h, GWL_EXSTYLE);
+            if (ex & WS_EX_TRANSPARENT) return false;   // 点击穿透窗口
+            RECT r{};
+            if (!::GetWindowRect(h, &r)) return false;
+            if (pt.x < r.left || pt.x >= r.right || pt.y < r.top || pt.y >= r.bottom) return false;
+            DWORD pid = 0;
+            ::GetWindowThreadProcessId(h, &pid);
+            if (!pid || pid == ::GetCurrentProcessId()) return false;   // 本进程窗口（含拖动起点）不作目标
+            return !PopupBlocker::detail::IsInfraWindow(h);   // 与启发式硬过滤同源：跳过拖影/提示/IME/遮罩/启动画面/游戏覆盖层
+        }
+
+        inline HWND FindTargetAtPoint(POINT pt)
+        {
+            HWND hit = ::WindowFromPoint(pt);
+            if (hit)
+            {
+                HWND root = ::GetAncestor(hit, GA_ROOT);
+                if (root) hit = root;
+            }
+            if (hit && IsPickerTarget(hit, pt)) return hit;
+
+            // 命中基础设施/自身/桌面：按其下 Z 序找第一个有效窗口，让悬停在提示/阴影上也能落到真实弹窗
+            for (HWND h = ::GetTopWindow(nullptr); h; h = ::GetWindow(h, GW_HWNDNEXT))
+            {
+                if (IsPickerTarget(h, pt)) return h;
+            }
+            return nullptr;
+        }
+
         inline void UpdateTarget(POINT pt)
         {
-            HWND t = ::WindowFromPoint(pt);
-            if (t)
+            HWND hit = ::WindowFromPoint(pt);
+            if (hit)
             {
-                HWND root = ::GetAncestor(t, GA_ROOT);
-                if (root) t = root;
-                if (t == FrameHwnd || t == CrossHwnd || t == ::GetDesktopWindow() || t == ::GetShellWindow())
-                    t = nullptr;
+                HWND root = ::GetAncestor(hit, GA_ROOT);
+                if (root) hit = root;
             }
-            if (t)
-            {
-                DWORD pid = 0;
-                ::GetWindowThreadProcessId(t, &pid);
-                if (pid == ::GetCurrentProcessId()) t = nullptr;   // 本进程窗口（含拖动起点）不作目标
-            }
+            if (hit == TargetHwnd) return;   // 悬停窗口未变：跳过后续检查（含进程/基础设施判定）
+
+            HWND t = FindTargetAtPoint(pt);
             if (t != TargetHwnd)
             {
                 TargetHwnd = t;
