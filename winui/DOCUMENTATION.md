@@ -1,5 +1,5 @@
 ﻿# 函数输入输出参考
-> 基于当前 `master` 分支（Beta 0.12）代码由 AI 整理。
+> 基于当前 `master` 分支（Beta 0.12.4）代码由 AI 整理。
 
 ## AppSettings.h（配置读写）
 
@@ -126,14 +126,14 @@ MutateRules([&](std::vector<Rule>& rules, std::vector<std::wstring>&) {
 | `ShouldFetchCommunityRules()` | 无 | `bool` | 是否需要拉取：从未成功、或上次成功超过 12 小时才返回 true（进入拦截页时用它节流） |
 | `CommunityRulesStatusText()` | 无 | `std::wstring` | 跳过拉取时页面显示的状态文案（刚刚 / N 小时前检查过更新） |
 | `FetchModelUpdateCheckAsync()` | 无 | `IAsyncAction` | 抓远端 `StaticML/popup_models.json` 与本地模型版本比较；结果经 `ModelUpdateCheckCallback(state,remote,local,msg)`（0 已最新/1 有更新/-1 失败） |
-| `ApplyModelUpdateAsync()` | 无 | `IAsyncAction` | 下载 rf/lr 模型，按清单 `sha256` 校验后写入 exe 同级 `StaticML\` 并重载 ML；结果经 `ModelUpdateApplyCallback(ok,msg)` |
+| `ApplyModelUpdateAsync()` | 无 | `IAsyncAction` | 下载 rf/lr 模型，按清单 `sha256` 校验后写入数据目录的 `StaticML\` 并重载 ML；结果经 `ModelUpdateApplyCallback(ok,msg)` |
 | `Start()` | 无 | `void` | 启动钩子线程（`Running` 置位） |
 | `Stop()` | 无 | `void` | `WM_QUIT` + join 线程 |
 | `PauseForMinutes(minutes)` | 分钟数 | `void` | 暂停拦截指定分钟，后台线程自动恢复 |
 | `ResumeNow()` | 无 | `void` | 立即恢复拦截（取消暂停） |
 | `InFullscreenGame()` | 无 | `bool` | 只读全屏缓存；缓存由工作线程刷新（游戏模式开启时 250ms、关闭时 5s 一次 `SHQueryUserNotificationState`，**且**前台窗口须铺满屏幕，见 `ForegroundCoversMonitor`），避免 out-of-context 回调读到弹窗切换后的前台状态；游戏模式下 `EVENT_OBJECT_SHOW` 到达且缓存为假时，在回调里就地补采样一次，消除刚进全屏的轮询盲区 |
 | `ForegroundCoversMonitor()` | 无 | `bool` | 前台窗口矩形须 ≥ 所在显示器 95%×95%，用于剔除启动画面、繁忙态、演示模式等 `QUNS_*` 误报 |
-| `WinEventProc(hook, event, hwnd, idObject, idChild, thread, time)` | 事件参数 | `void` | 入口：过滤 →（引擎运行且游戏模式下全屏时：`EVENT_OBJECT_SHOW`/`EVENT_SYSTEM_FOREGROUND` 的新建非白名单顶层窗 → 隐藏并尝试恢复前台）→ 评估 → 执行 → 日志 → 通知（Toast 投递 UI 线程发送） |
+| `WinEventProc(hook, event, hwnd, idObject, idChild, thread, time)` | 事件参数 | `void` | 入口：过滤 →（游戏模式且缓存为假时，`EVENT_OBJECT_SHOW` 先就地补采样全屏状态）→（引擎运行且全屏时：`EVENT_OBJECT_SHOW`/`EVENT_SYSTEM_FOREGROUND` 的新建非白名单顶层窗 → 隐藏并尝试恢复前台；判定先查 `IsNewlyCreated` 再查基础设施与规则）→ 评估 → 执行 → 日志 → 通知（Toast 投递 UI 线程发送） |
 
 ### detail 命名空间
 
@@ -237,12 +237,12 @@ MutateRules([&](std::vector<Rule>& rules, std::vector<std::wstring>&) {
 | `EnsureLoaded()` | 无 | `bool` | 首次调用时加载两个 ONNX 模型 |
 | `Predict(hwnd, evTime, prevForegroundPid)` | 句柄、事件时间、前一前台 pid | `bool` | 双模型 AND 投票：true=弹窗 |
 | `ExtractFeatures(hwnd, features&)` | 句柄、特征数组(out) | `bool` | 提取 27 维特征到 float 数组 |
-| `StaticModelVersion()` | 无 | `std::wstring` | 只读 `StaticML/popup_models.json` 的版本号（不加载 ONNX） |
+| `StaticModelVersion()` | 无 | `std::wstring` | 只读数据目录 `StaticML/popup_models.json` 的版本号（不加载 ONNX） |
 | `Version()` | 无 | `std::wstring` | 已加载模型的版本号（来自清单，用于展示/日志） |
 | `Reload()` | 无 | `void` | 模型文件更新后重置会话并重新加载 |
 
 全局状态：`GOOD_EXES`（27 个正常软件白名单数组）。
-模型文件：`popup_rf.onnx`（随机森林）、`popup_lr.onnx`（逻辑回归），位于 `StaticML\` 目录。
+模型文件：`popup_rf.onnx`（随机森林）、`popup_lr.onnx`（逻辑回归），位于数据目录的 `StaticML\`（受保护安装为 `%LOCALAPPDATA%\PopKiller\data\StaticML\`，首次从程序目录复制）。
 
 ## FilePicker.h（公共文件选择器）
 
@@ -253,26 +253,30 @@ MutateRules([&](std::vector<Rule>& rules, std::vector<std::wstring>&) {
 
 ## WindowPicker.h（窗口拾取）
 
+不创建全屏覆盖窗口（避免触发系统全屏应用检测导致任务栏/勿扰模式切换），改用 `WH_MOUSE_LL` + `WH_KEYBOARD_LL` 低级钩子跟踪指针；只显示目标大小的置顶高亮框与跟随光标的十字准星小窗，全程不切前台/不抢焦点。
+
 ### detail 命名空间
 
 | 函数 | 输入 | 输出 | 说明/副作用 |
 |---|---|---|---|
-| `FrameProc(h, msg, wp, lp)` | 消息 | `LRESULT` | DefWindowProc |
-| `EnsureFrame()` | 无 | `void` | 建穿透蓝框层 |
-| `PaintFrame()` | 无 | `void` | UpdateLayeredWindow 画蓝边 |
-| `MoveFrame()` | 无 | `void` | 蓝框贴合 `TargetHwnd` |
-| `EnsureOverlay()` | 无 | `void` | 全屏遮罩（alpha=10） |
-| `Teardown(commit)` | 是否提交 | `void` | 隐藏窗口、释放捕获/热键；commit 时填 `PickResult` 回调 |
-| `OverlayProc(h, msg, wp, lp)` | 消息 | `LRESULT` | 移动高亮/左键提交/右键·ESC 取消 |
+| `FrameProc(h, msg, wp, lp)` | 消息 | `LRESULT` | 处理 `WM_APP+1` 投递的选中结果（`DeliverPending`），其余 `DefWindowProc` |
+| `EnsureFrame()` / `PaintFrame()` / `MoveFrame()` | 无 | `void` | 建/画/定位目标高亮框（置顶、点击穿透、不激活） |
+| `EnsureCross()` / `PaintCross()` / `MoveCross(pt)` | 指针坐标 | `void` | 建 40×40 跟随光标的十字准星小窗（首次绘制缓存，之后仅 `SetWindowPos` 移动） |
+| `IsPickerTarget(h, pt)` | 窗口、坐标 | `bool` | 目标过滤：可见/未最小化/未禁用/不含 `WS_EX_TRANSPARENT`、非本进程/桌面/Shell、矩形包含该点、通过 `PopupBlocker::detail::IsInfraWindow` 基础设施硬过滤 |
+| `FindTargetAtPoint(pt)` | 指针坐标 | `HWND` | `WindowFromPoint` 快速路径；命中基础设施/自身时按 Z 序向下找第一个有效窗口 |
+| `UpdateTarget(pt)` | 指针坐标 | `void` | 悬停窗口未变时快速返回，否则重找目标并移动高亮框 |
+| `Finish(commit)` | 是否提交 | `void` | 摘钩/隐藏高亮框与十字、复位状态；commit 时经 `WM_APP+1` 投递结果（避免在钩子回调里改 XAML） |
+| `MouseProc(nCode, wp, lp)` | 低级鼠标事件 | `LRESULT` | 移动更新目标/十字；点击模式左键按下提交并吞掉该点击；拖动模式左键松开提交；右键取消 |
+| `KeyProc(nCode, wp, lp)` | 低级键盘事件 | `LRESULT` | ESC 取消并吞掉按键 |
 
 ### 公共函数
 
 | 函数 | 输入 | 输出 | 说明/副作用 |
 |---|---|---|---|
-| `Start(mainHwnd, cb)` | 主窗口句柄、回调 | `void` | 显示遮罩、注册 ESC 热键、SetCapture |
-| `Cancel()` | 无 | `void` | `Teardown(false)` |
+| `Start(mainHwnd, cb, drag=false)` | 主窗口句柄、回调、是否拖动模式 | `void` | 安装低级鼠标/键盘钩子；拖动模式要求左键仍按住 |
+| `Cancel()` | 无 | `void` | `Finish(false)`，摘钩并隐藏 |
 
-输出结构：`PickResult{ exe, processPath, title, className }`。
+输出结构：`PickResult{ exe, processPath, title, className, hwnd }`。
 
 ## AutoStart.h（开机自启）
 
@@ -304,7 +308,7 @@ MutateRules([&](std::vector<Rule>& rules, std::vector<std::wstring>&) {
 
 | 函数 | 输入 | 输出 | 说明/副作用 |
 |---|---|---|---|
-| `Init()` | 无 | `bool` | 启动同目录 `crashpad_handler.exe`，数据库为 `<exe 目录>\crashpad`，带 `--no-upload`；同时把 CrashpadInfo 的 `system_crash_reporter_forwarding` 设为 `kEnabled`（崩溃也转发给系统崩溃报告器/WER）；handler 缺失时静默禁用 |
+| `Init()` | 无 | `bool` | 启动同目录 `crashpad_handler.exe`，数据库为数据目录的 `crashpad\`（受保护安装为 `%LOCALAPPDATA%\PopKiller\data\crashpad\`，取不到才回退 `<exe 目录>\crashpad`），带 `--no-upload`；同时把 CrashpadInfo 的 `system_crash_reporter_forwarding` 设为 `kEnabled`（崩溃也转发给系统崩溃报告器/WER）；handler 缺失时静默禁用 |
 | `ReportFatal(reason)` | 原因文本 | `void` | 写 `crash.log`，用 `DumpWithoutCrash` 取一份快照，提示用户后结束进程 |
 | `WriteCrashLog(line)` | 文本 | `void` | 追加 `crash.log`（UTF-8、带时间戳） |
 | `LogPendingReports()` | 无 | `void` | 启动时把上次未处理的 dump 数量记进 `crash.log`，不弹窗打扰 |
@@ -371,7 +375,12 @@ MutateRules([&](std::vector<Rule>& rules, std::vector<std::wstring>&) {
 | `PromptConflictEdit(real)` | 真实索引 | `IAsyncAction` | 弹「规则冲突」确认框；确认后重置添加栏并打开冲突规则的编辑框 |
 | `DeleteRule_Click(sender, args)` | 按钮 | `void` | 经 `m_visibleIndex` 映射删除 |
 | `RuleToggle_Toggled(sender, args)` | 行内开关 | `void` | 按 `Tag` 定位真实规则并翻转 `enabled`（`MutateRules` 持久化 + 重建索引），停用不删除 |
-| `Pick_Click(sender, args)` | 按钮 | `void` | 启动拾取器，回填输入框与 PickInfo |
+| `Pick_Click(sender, args)` | 按钮 | `void` | 高级模式「选取窗口」：启动点击拾取器，回填输入框与 PickInfo（含启发式评分/ML 判定） |
+| `AdvancedMode_Changed(sender, args)` | 复选框 | `void` | 切换普通/高级添加模式，写 `Blocker/AddRuleAdvanced` 并应用显隐 |
+| `ApplyAddRuleMode()` | 无 | `void` | 按 `m_advancedAdd` 显隐条件编辑/注释/选取按钮与普通模式拖动面板，清空临时条件与 PickInfo |
+| `DragPick_PointerPressed(sender, args)` | 指针事件 | `void` | 普通模式按住拖动按钮：确认左键按下并延后一帧启动拖动选窗 |
+| `BeginSimpleDragPick()` | 无 | `void` | 确认左键仍按住，调用 `WindowPicker::Start(..., drag=true)` |
+| `ApplySimplePick(exe, title)` | 进程名、标题 | `void` | 普通模式回填「进程 精确」单条件并显示识别结果 |
 | `SearchInput_TextChanged(sender, args)` | 文本 | `void` | 记录待应用搜索词，200ms 防抖后 `RefreshList`（避免每敲一键重建所有行） |
 | `OpenIO_Click(sender, args)` | 按钮 | `void` | 导航到规则导入导出页 |
 
@@ -398,7 +407,7 @@ MutateRules([&](std::vector<Rule>& rules, std::vector<std::wstring>&) {
 | `ToastNotifyToggle_Toggled(sender, args)` | 开关 | `void` | 写 `ToastNotify` + 同步引擎变量 |
 | `GameModeToggle_Toggled(sender, args)` | 开关 | `void` | 写 `GameMode` + 同步引擎变量（默认关） |
 | `CheckModelButton_Click(sender, args)` | 按钮 | `void` | 手动触发 ML 模型更新检查 |
-| `RefreshModelVersion()` | 无 | `void` | 从 `StaticML/popup_models.json` 刷新“关于”里的模型版本 |
+| `RefreshModelVersion()` | 无 | `void` | 从数据目录 `StaticML/popup_models.json` 刷新“关于”里的模型版本 |
 
 ## PrivacyPage.xaml.cpp（隐私声明页）
 
