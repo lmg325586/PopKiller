@@ -95,7 +95,9 @@ try {
         Where-Object { $_ } | Select-Object -Unique) {
         Get-ChildItem (Join-Path $base 'Microsoft Visual Studio/*/*/VC/Redist/MSVC') -Directory -ErrorAction SilentlyContinue
     }
-    $crt = $redists | Sort-Object Name -Descending | ForEach-Object {
+    $crt = $redists | ForEach-Object {
+        Get-ChildItem $_.FullName -Directory -ErrorAction SilentlyContinue
+    } | Sort-Object Name -Descending | ForEach-Object {
         Get-ChildItem (Join-Path $_.FullName 'x64/Microsoft.VC*.CRT') -Directory -ErrorAction SilentlyContinue
     } | Select-Object -First 1
     if ($crt) {
