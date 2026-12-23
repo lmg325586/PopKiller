@@ -35,7 +35,8 @@ if (Test-Path $rcPath) {
     if (-not $rc.Contains($displayString)) {
         $verStr = "$baseVersion.$date.$gitHash"
         $verParts = $baseVersion -split '\.'
-        $verQuad = "0,$($verParts[1]),0,0"
+        $verPatch = if ($verParts.Count -gt 2) { $verParts[2] } else { 0 }
+        $verQuad = "0,$($verParts[1]),$verPatch,0"
         $rc = [regex]::Replace($rc, 'FILEVERSION\s+[\d,]+', "FILEVERSION $verQuad")
         $rc = [regex]::Replace($rc, 'PRODUCTVERSION\s+[\d,]+', "PRODUCTVERSION $verQuad")
         $rc = [regex]::Replace($rc, '(?<=VALUE "FileVersion",\s*")[^"]*', $verStr)
