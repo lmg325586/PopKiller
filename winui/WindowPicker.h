@@ -9,6 +9,9 @@
 #pragma comment(lib, "gdi32.lib")
 #pragma comment(lib, "user32.lib")
 
+// 选窗器：不再创建全屏覆盖窗口（会触发系统全屏应用检测，导致任务栏与勿扰模式来回切换），
+// 改用低级鼠标/键盘钩子跟踪指针，仅用一个目标大小的置顶高亮框提示当前窗口。
+// 点击模式：左键点选目标；拖动模式：按住按钮拖到目标后松开。右键或 ESC 取消。
 namespace WindowPicker
 {
     struct PickResult
@@ -17,37 +20,18 @@ namespace WindowPicker
         std::wstring processPath;
         std::wstring title;
         std::wstring className;
-        HWND hwnd{};   // 供调用方复算启发式/ML 判定；选择结束后窗口可能已销毁，仅作候选查询
+        HWND hwnd{};
     };
 
     namespace detail
     {
-        inline HWND OverlayHwnd{};
         inline HWND FrameHwnd{};
         inline HWND TargetHwnd{};
-        inline ULONGLONG StartTick = 0;
+        inline HWND PendingHwnd{};
+        inline HHOOK MouseHook{};
+        inline HHOOK KeyHook{};
+        inline bool DragMode = false;   // 拖动模式：松开左键即选中
         inline std::function<void(PickResult)> OnPicked;
-        inline bool DragMode = false;   // 按住拖动选取：松开即选中，不做点击时长过滤
-
-        inline LRESULT CALLBACK FrameProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
-        {
-            return ::DefWindowProcW(h, msg, wp, lp);
-        }
-
-        inline void EnsureFrame()
-        {
-            if (FrameHwnd) return;
-            WNDCLASSW wc{};
-            wc.lpfnWndProc = FrameProc;
-            wc.hInstance = ::GetModuleHandleW(nullptr);
-            wc.lpszClassName = L"WinuiPickerFrame";
-            ::RegisterClassW(&wc);
-            FrameHwnd = ::CreateWindowExW(
-                WS_EX_TOOLWINDOW | WS_EX_TOPMOST |
-                WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE,
-                L"WinuiPickerFrame", nullptr, WS_POPUP | WS_DISABLED,
-                0, 0, 0, 0, nullptr, nullptr, wc.hInstance, nullptr);
-        }
 
         inline void PaintFrame()
         {
@@ -111,145 +95,157 @@ namespace WindowPicker
             PaintFrame();
         }
 
-        inline LRESULT CALLBACK OverlayProc(HWND h, UINT msg, WPARAM wp, LPARAM lp);
-
-        inline void EnsureOverlay()
+        inline void DeliverPending()
         {
-            if (OverlayHwnd) return;
-            WNDCLASSW wc{};
-            wc.lpfnWndProc = OverlayProc;
-            wc.hInstance = ::GetModuleHandleW(nullptr);
-            wc.lpszClassName = L"WinuiPickerOverlay";
-            wc.hCursor = ::LoadCursorW(nullptr, IDC_CROSS);
-            ::RegisterClassW(&wc);
-            int x = ::GetSystemMetrics(SM_XVIRTUALSCREEN);
-            int y = ::GetSystemMetrics(SM_YVIRTUALSCREEN);
-            int w = ::GetSystemMetrics(SM_CXVIRTUALSCREEN);
-            int hh = ::GetSystemMetrics(SM_CYVIRTUALSCREEN);
-            OverlayHwnd = ::CreateWindowExW(
-                WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_LAYERED,
-                L"WinuiPickerOverlay", nullptr, WS_POPUP,
-                x, y, w, hh, nullptr, nullptr, wc.hInstance, nullptr);
-            // 使用稍高的透明度（10），确保鼠标命中且视觉上几乎不可见
-            ::SetLayeredWindowAttributes(OverlayHwnd, 0, 10, LWA_ALPHA);
+            HWND t = PendingHwnd;
+            PendingHwnd = nullptr;
+            if (!t || !OnPicked) return;
+
+            PickResult r;
+            r.exe = PopupBlocker::detail::GetProcessName(t);
+            r.processPath = PopupBlocker::detail::GetProcessPath(t);
+            r.title = PopupBlocker::detail::GetTitle(t);
+            r.className = PopupBlocker::detail::GetClass(t);
+            r.hwnd = t;
+            auto cb = OnPicked;
+            cb(r);
         }
 
-        inline void Teardown(bool commit)
+        inline LRESULT CALLBACK FrameProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
         {
-            HWND t = TargetHwnd;
+            if (msg == WM_APP + 1) { DeliverPending(); return 0; }
+            return ::DefWindowProcW(h, msg, wp, lp);
+        }
+
+        inline void EnsureFrame()
+        {
+            if (FrameHwnd) return;
+            WNDCLASSW wc{};
+            wc.lpfnWndProc = FrameProc;
+            wc.hInstance = ::GetModuleHandleW(nullptr);
+            wc.lpszClassName = L"WinuiPickerFrame";
+            ::RegisterClassW(&wc);
+            FrameHwnd = ::CreateWindowExW(
+                WS_EX_TOOLWINDOW | WS_EX_TOPMOST |
+                WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE,
+                L"WinuiPickerFrame", nullptr, WS_POPUP | WS_DISABLED,
+                0, 0, 0, 0, nullptr, nullptr, wc.hInstance, nullptr);
+        }
+
+        // 结束选取：在钩子回调里只做摘钩/隐藏高亮，结果经 WM_APP+1 投递回消息循环再回调，
+        // 避免在低级钩子回调中直接操作 XAML。
+        inline void Finish(bool commit)
+        {
+            HWND t = commit ? TargetHwnd : nullptr;
             TargetHwnd = nullptr;
             DragMode = false;
-            if (OverlayHwnd) {
-                ::UnregisterHotKey(OverlayHwnd, 1);  // 即使注册失败也无害
-                ::ReleaseCapture();                  // 释放鼠标捕获
-            }
+            if (MouseHook) { ::UnhookWindowsHookEx(MouseHook); MouseHook = nullptr; }
+            if (KeyHook) { ::UnhookWindowsHookEx(KeyHook); KeyHook = nullptr; }
             if (FrameHwnd) ::ShowWindow(FrameHwnd, SW_HIDE);
-            if (OverlayHwnd) ::ShowWindow(OverlayHwnd, SW_HIDE);
-            if (commit && t && OnPicked)
+            if (t && OnPicked && FrameHwnd)
             {
-                PickResult r;
-                r.exe = PopupBlocker::detail::GetProcessName(t);
-                r.processPath = PopupBlocker::detail::GetProcessPath(t);
-                r.title = PopupBlocker::detail::GetTitle(t);
-                r.className = PopupBlocker::detail::GetClass(t);
-                r.hwnd = t;
-                OnPicked(r);
+                PendingHwnd = t;
+                ::PostMessageW(FrameHwnd, WM_APP + 1, 0, 0);
             }
         }
 
-        inline LRESULT CALLBACK OverlayProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
+        inline void UpdateTarget(POINT pt)
         {
-            switch (msg)
+            HWND t = ::WindowFromPoint(pt);
+            if (t)
             {
-            case WM_MOUSEMOVE:
+                HWND root = ::GetAncestor(t, GA_ROOT);
+                if (root) t = root;
+                if (t == FrameHwnd || t == ::GetDesktopWindow() || t == ::GetShellWindow())
+                    t = nullptr;
+            }
+            if (t)
             {
-                POINT pt{};
-                ::GetCursorPos(&pt);
-
-                // 短暂隐藏自身以查询下方的窗口
-                ::ShowWindow(h, SW_HIDE);
-                HWND t = ::ChildWindowFromPointEx(::GetDesktopWindow(), pt,
-                    CWP_SKIPINVISIBLE | CWP_SKIPTRANSPARENT);
-                ::ShowWindow(h, SW_SHOWNA);
-
-                // 排除自身和框架窗口
-                if (t == FrameHwnd || t == h) t = TargetHwnd;
-                // 本进程窗口与桌面不作为目标（拖动起点在本程序的按钮上）
-                if (t)
-                {
-                    DWORD pid = 0;
-                    ::GetWindowThreadProcessId(t, &pid);
-                    HWND root = ::GetAncestor(t, GA_ROOT);
-                    if (pid == ::GetCurrentProcessId() || !root ||
-                        root == ::GetDesktopWindow() || root == ::GetShellWindow())
-                        t = nullptr;
-                }
-                if (t != TargetHwnd)
-                {
-                    TargetHwnd = t;
-                    MoveFrame();
-                }
-                return 0;
+                DWORD pid = 0;
+                ::GetWindowThreadProcessId(t, &pid);
+                if (pid == ::GetCurrentProcessId()) t = nullptr;   // 本进程窗口（含拖动起点）不作目标
             }
-
-            // 使用右键抬起，避免因窗口短暂隐藏而丢失消息
-            case WM_RBUTTONUP:
-                Teardown(false);
-                return 0;
-
-            case WM_LBUTTONUP:
-                if (DragMode)
-                    Teardown(TargetHwnd != nullptr);   // 拖动模式：松开即选中，没拖到窗口则取消
-                else if (::GetTickCount64() - StartTick > 200)
-                    Teardown(true);
-                return 0;
-
-            case WM_HOTKEY:
-                Teardown(false);
-                return 0;
-
-            case WM_KEYDOWN:
-                if (wp == VK_ESCAPE) Teardown(false);
-                return 0;
-
-            default:
-                return ::DefWindowProcW(h, msg, wp, lp);
+            if (t != TargetHwnd)
+            {
+                TargetHwnd = t;
+                MoveFrame();
             }
+        }
+
+        inline LRESULT CALLBACK MouseProc(int nCode, WPARAM wp, LPARAM lp)
+        {
+            if (nCode == HC_ACTION)
+            {
+                auto const* ms = reinterpret_cast<MSLLHOOKSTRUCT const*>(lp);
+                switch (wp)
+                {
+                case WM_MOUSEMOVE:
+                    UpdateTarget(ms->pt);
+                    break;
+                case WM_LBUTTONDOWN:
+                    if (!DragMode)
+                    {
+                        UpdateTarget(ms->pt);
+                        Finish(TargetHwnd != nullptr);
+                        return 1;   // 吞掉本次点击，避免激活/点击目标窗口
+                    }
+                    break;
+                case WM_LBUTTONUP:
+                    if (DragMode)
+                    {
+                        UpdateTarget(ms->pt);
+                        Finish(TargetHwnd != nullptr);
+                        // 不吞抬起事件：让本程序窗口正常结束指针捕获
+                    }
+                    break;
+                case WM_RBUTTONDOWN:
+                case WM_RBUTTONUP:
+                    Finish(false);
+                    return 1;
+                }
+            }
+            return ::CallNextHookEx(nullptr, nCode, wp, lp);
+        }
+
+        inline LRESULT CALLBACK KeyProc(int nCode, WPARAM wp, LPARAM lp)
+        {
+            if (nCode == HC_ACTION && (wp == WM_KEYDOWN || wp == WM_SYSKEYDOWN))
+            {
+                auto const* ks = reinterpret_cast<KBDLLHOOKSTRUCT const*>(lp);
+                if (ks->vkCode == VK_ESCAPE)
+                {
+                    Finish(false);
+                    return 1;
+                }
+            }
+            return ::CallNextHookEx(nullptr, nCode, wp, lp);
         }
     }
 
     inline void Start(HWND /*mainHwnd*/, std::function<void(PickResult)> cb, bool drag = false)
     {
         detail::OnPicked = std::move(cb);
-        if (detail::OverlayHwnd && ::IsWindowVisible(detail::OverlayHwnd)) return;
+        if (detail::MouseHook) return;
         // 拖动模式要求左键仍按住；否则多半是快速点击，不进入选窗
         if (drag && !(::GetAsyncKeyState(VK_LBUTTON) & 0x8000)) return;
 
         detail::EnsureFrame();
-        detail::EnsureOverlay();
-        if (!detail::OverlayHwnd) return;
-
-        // 注册 ESC 全局热键，并检查是否成功
-        if (!::RegisterHotKey(detail::OverlayHwnd, 1, 0, VK_ESCAPE))
-        {
-            // 注册失败时的备选方案：可以依赖 WM_KEYDOWN（需焦点）
-            OutputDebugStringW(L"RegisterHotKey(ESC) failed!\n");
-        }
+        if (!detail::FrameHwnd) return;
 
         detail::TargetHwnd = nullptr;
         detail::DragMode = drag;
-        detail::StartTick = ::GetTickCount64();
-
-        ::ShowWindow(detail::OverlayHwnd, SW_SHOW);
-        ::SetForegroundWindow(detail::OverlayHwnd);
-        ::SetFocus(detail::OverlayHwnd);
-
-        // 捕获鼠标，确保右键/左键消息可靠送达
-        ::SetCapture(detail::OverlayHwnd);
+        HINSTANCE inst = ::GetModuleHandleW(nullptr);
+        detail::MouseHook = ::SetWindowsHookExW(WH_MOUSE_LL, detail::MouseProc, inst, 0);
+        detail::KeyHook = ::SetWindowsHookExW(WH_KEYBOARD_LL, detail::KeyProc, inst, 0);
+        if (!detail::MouseHook)
+        {
+            if (detail::KeyHook) { ::UnhookWindowsHookEx(detail::KeyHook); detail::KeyHook = nullptr; }
+            detail::DragMode = false;
+        }
     }
 
     inline void Cancel()
     {
-        detail::Teardown(false);
+        detail::Finish(false);
     }
 }

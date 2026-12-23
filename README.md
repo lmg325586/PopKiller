@@ -2,6 +2,8 @@
 
 > 基于 WinUI 3 (C++/WinRT) 的 Windows 弹窗拦截工具。
 > 通过黑白名单规则、共享规则库、启发式特征打分与静态机器学习模型，自动识别并关闭广告及流氓软件弹窗。
+>
+> 项目主页：[gongyun.ccwu.cc](https://gongyun.ccwu.cc/) ｜ 启发式判断介绍：[gongyun.ccwu.cc/lab](https://gongyun.ccwu.cc/lab)
 
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE.txt)
 [![Release](https://img.shields.io/github/v/release/lmg325586/PopKiller?include_prereleases)]()
@@ -191,6 +193,8 @@
 - 拉取失败时状态文本显示错误信息并出现「重试」按钮。
 
 ### 启发式与机器学习
+
+启发式判断原理与特征介绍见 [gongyun.ccwu.cc/lab](https://gongyun.ccwu.cc/lab)（项目主页：[gongyun.ccwu.cc](https://gongyun.ccwu.cc/)）。
 
 在「设置」页面可切换启发式引擎工作模式与机器学习识别开关：
 
