@@ -4,6 +4,9 @@ name: community rules sha256
 # PR 只校验不写回（fork 拿不到写权限），不一致时把期望值打进日志。
 on:
   push:
+    # 限制为分支推送：GitHub 对 tag 推送不评估 paths 过滤，否则每次打版本标签都会触发本工作流
+    branches:
+      - '**'
     paths:
       - community_rules.json
       - community_rules_sha256
