@@ -429,11 +429,21 @@ namespace winrt::winui::implementation
         // 延后到按钮指针事件处理完再接管鼠标捕获，否则会被按钮自己的捕获覆盖
         DispatcherQueue().TryEnqueue([weakThis = get_weak()]()
             {
-                if (auto self = weakThis.get()) self->BeginSimpleDragPick();
+                if (auto self = weakThis.get()) self->BeginDragPick(true);
             });
     }
 
-    void PopupBlockerPage::BeginSimpleDragPick()
+    void PopupBlockerPage::PickButton_PointerPressed(IInspectable const&,
+        winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const& args)
+    {
+        if (!args.GetCurrentPoint(PickButton()).Properties().IsLeftButtonPressed()) return;
+        DispatcherQueue().TryEnqueue([weakThis = get_weak()]()
+            {
+                if (auto self = weakThis.get()) self->BeginDragPick(false);
+            });
+    }
+
+    void PopupBlockerPage::BeginDragPick(bool simple)
     {
         // 左键仍按住才进入拖动选窗；快速点击（已松开）直接忽略
         if (!(::GetAsyncKeyState(VK_LBUTTON) & 0x8000)) return;
@@ -444,11 +454,21 @@ namespace winrt::winui::implementation
         HWND hwnd{};
         if (!native || FAILED(native->get_WindowHandle(&hwnd)) || !hwnd) return;
 
-        WindowPicker::Start(hwnd, [weakThis = get_weak()](WindowPicker::PickResult r)
-            {
-                if (auto self = weakThis.get())
-                    self->ApplySimplePick(r.exe.empty() ? r.processPath : r.exe, r.title);
-            }, true);
+        if (simple)
+        {
+            WindowPicker::Start(hwnd, [weakThis = get_weak()](WindowPicker::PickResult r)
+                {
+                    if (auto self = weakThis.get())
+                        self->ApplySimplePick(r.exe.empty() ? r.processPath : r.exe, r.title);
+                }, true);
+        }
+        else
+        {
+            WindowPicker::Start(hwnd, [weakThis = get_weak()](WindowPicker::PickResult r)
+                {
+                    if (auto self = weakThis.get()) self->ApplyAdvancedPick(r);
+                }, true);
+        }
     }
 
     void PopupBlockerPage::ApplySimplePick(std::wstring const& exe, std::wstring const& title)
@@ -893,60 +913,51 @@ namespace winrt::winui::implementation
         ReloadRulesFromEngine();
     }
 
-    void PopupBlockerPage::Pick_Click(IInspectable const&, RoutedEventArgs const&)
+    void PopupBlockerPage::ApplyAdvancedPick(WindowPicker::PickResult const& r)
     {
-        auto window = winrt::winui::implementation::App::window;
-        if (!window) return;
-        auto native = window.try_as<::IWindowNative>();
-        HWND hwnd{};
-        if (!native || FAILED(native->get_WindowHandle(&hwnd)) || !hwnd) return;
+        if (m_addRows.empty()) AddConditionRow(false, ConditionItem{});
+        ConditionRow* row = m_addRows.back().get();
+        int fieldIdx = row->fieldCombo.SelectedIndex();
+        if (fieldIdx == kRandomClassField && m_addRows.size() < kMaxConditions) {
+            // 最后一行是"类名随机"，无法填入模式串，新增一行承载
+            AddConditionRow(false, ConditionItem{});
+            row = m_addRows.back().get();
+            fieldIdx = row->fieldCombo.SelectedIndex();
+        }
 
-        WindowPicker::Start(hwnd, [this](WindowPicker::PickResult r)
-            {
-                if (m_addRows.empty()) AddConditionRow(false, ConditionItem{});
-                ConditionRow* row = m_addRows.back().get();
-                int fieldIdx = row->fieldCombo.SelectedIndex();
-                if (fieldIdx == kRandomClassField && m_addRows.size() < kMaxConditions) {
-                    // 最后一行是"类名随机"，无法填入模式串，新增一行承载
-                    AddConditionRow(false, ConditionItem{});
-                    row = m_addRows.back().get();
-                    fieldIdx = row->fieldCombo.SelectedIndex();
-                }
+        std::wstring value;
+        switch (fieldIdx) {
+        case 0:  value = r.exe;         break;
+        case 1:  value = r.processPath; break;
+        case 2:  value = r.title;       break;
+        default: value = r.className;   break;
+        }
+        if (value.empty()) value = r.exe;
 
-                std::wstring value;
-                switch (fieldIdx) {
-                case 0:  value = r.exe;         break;
-                case 1:  value = r.processPath; break;
-                case 2:  value = r.title;       break;
-                default: value = r.className;   break;
-                }
-                if (value.empty()) value = r.exe;
+        row->patternBox.Text(hstring(value));
 
-                row->patternBox.Text(hstring(value));
+        std::wstring judgement;
+        if (r.hwnd && ::IsWindow(r.hwnd)) {
+            auto features = HeuristicScorer::ExtractFeatures(r.hwnd);
+            std::wstring detail;
+            int score = HeuristicScorer::ScoreWindow(features, detail);
+            judgement = L"heuristic: " + std::to_wstring(score);
+            if (!detail.empty()) judgement += L" (" + detail + L")";
+            judgement += L"\nml: ";
+            if (!PopupBlocker::MLHeuristic) judgement += L"未启用";
+            else if (HeuristicML::GetInstance().Version().empty()) judgement += L"模型未加载";
+            else if (score < PopupBlocker::kMLArbitrationLow || score > PopupBlocker::kMLArbitrationHigh)
+                judgement += L"跳过（分数不在仲裁区间）";
+            else judgement += HeuristicML::GetInstance().Predict(r.hwnd, 0) ? L"弹窗" : L"非弹窗";
+        }
 
-                std::wstring judgement;
-                if (r.hwnd && ::IsWindow(r.hwnd)) {
-                    auto features = HeuristicScorer::ExtractFeatures(r.hwnd);
-                    std::wstring detail;
-                    int score = HeuristicScorer::ScoreWindow(features, detail);
-                    judgement = L"heuristic: " + std::to_wstring(score);
-                    if (!detail.empty()) judgement += L" (" + detail + L")";
-                    judgement += L"\nml: ";
-                    if (!PopupBlocker::MLHeuristic) judgement += L"未启用";
-                    else if (HeuristicML::GetInstance().Version().empty()) judgement += L"模型未加载";
-                    else if (score < PopupBlocker::kMLArbitrationLow || score > PopupBlocker::kMLArbitrationHigh)
-                        judgement += L"跳过（分数不在仲裁区间）";
-                    else judgement += HeuristicML::GetInstance().Predict(r.hwnd, 0) ? L"弹窗" : L"非弹窗";
-                }
-
-                PickInfo().Text(L"exe: " + r.exe +
-                    L"\npath: " + r.processPath +
-                    L"\nclass: " + r.className +
-                    L"\ntitle: " + r.title +
-                    (judgement.empty() ? L"" : L"\n" + judgement));
-                PickInfo().Foreground(Media::SolidColorBrush(
-                    kTextDimColor));
-            });
+        PickInfo().Text(L"exe: " + r.exe +
+            L"\npath: " + r.processPath +
+            L"\nclass: " + r.className +
+            L"\ntitle: " + r.title +
+            (judgement.empty() ? L"" : L"\n" + judgement));
+        PickInfo().Foreground(Media::SolidColorBrush(
+            kTextDimColor));
     }
 
     void PopupBlockerPage::SearchInput_TextChanged(IInspectable const&,

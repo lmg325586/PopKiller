@@ -125,7 +125,12 @@
 
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <Button x:Name="AddRuleButton" Content="添加" Click="AddRule_Click"/>
-                                <Button x:Name="PickButton" Content="选取窗口" Click="Pick_Click"/>
+                                <Grid x:Name="PickButton" Background="{ThemeResource AccentFillColorDefaultBrush}"
+                                      CornerRadius="4" Padding="16,8" VerticalAlignment="Center"
+                                      PointerPressed="PickButton_PointerPressed">
+                                    <TextBlock Text="拖动选取窗口"
+                                               Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"/>
+                                </Grid>
                             </StackPanel>
 
                             <TextBlock x:Name="PickInfo" Text=""

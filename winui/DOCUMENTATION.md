@@ -373,12 +373,13 @@ MutateRules([&](std::vector<Rule>& rules, std::vector<std::wstring>&) {
 | `PromptConflictEdit(real)` | 真实索引 | `IAsyncAction` | 弹「规则冲突」确认框；确认后重置添加栏并打开冲突规则的编辑框 |
 | `DeleteRule_Click(sender, args)` | 按钮 | `void` | 经 `m_visibleIndex` 映射删除 |
 | `RuleToggle_Toggled(sender, args)` | 行内开关 | `void` | 按 `Tag` 定位真实规则并翻转 `enabled`（`MutateRules` 持久化 + 重建索引），停用不删除 |
-| `Pick_Click(sender, args)` | 按钮 | `void` | 高级模式「选取窗口」：启动点击拾取器，回填输入框与 PickInfo（含启发式评分/ML 判定） |
+| `PickButton_PointerPressed(sender, args)` | 指针事件 | `void` | 高级模式按住拖动按钮：确认左键按下并延后一帧启动拖动选窗 |
 | `AdvancedMode_Changed(sender, args)` | 复选框 | `void` | 切换普通/高级添加模式，写 `Blocker/AddRuleAdvanced` 并应用显隐 |
 | `ApplyAddRuleMode()` | 无 | `void` | 按 `m_advancedAdd` 显隐条件编辑/注释/选取按钮与普通模式拖动面板，清空临时条件与 PickInfo |
 | `DragPick_PointerPressed(sender, args)` | 指针事件 | `void` | 普通模式按住拖动按钮：确认左键按下并延后一帧启动拖动选窗 |
-| `BeginSimpleDragPick()` | 无 | `void` | 确认左键仍按住，调用 `WindowPicker::Start(..., drag=true)` |
+| `BeginDragPick(simple)` | 是否普通模式 | `void` | 确认左键仍按住，调用 `WindowPicker::Start(..., drag=true)`，回调进普通或高级回填 |
 | `ApplySimplePick(exe, title)` | 进程名、标题 | `void` | 普通模式回填「进程 精确」单条件并显示识别结果 |
+| `ApplyAdvancedPick(result)` | PickResult | `void` | 高级模式回填当前条件行，并在 PickInfo 显示窗口信息、启发式评分与 ML 判定 |
 | `SearchInput_TextChanged(sender, args)` | 文本 | `void` | 记录待应用搜索词，200ms 防抖后 `RefreshList`（避免每敲一键重建所有行） |
 | `OpenIO_Click(sender, args)` | 按钮 | `void` | 导航到规则导入导出页 |
 

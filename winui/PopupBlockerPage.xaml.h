@@ -7,6 +7,8 @@
 #include <memory>
 #include "PopupBlocker.h"
 
+namespace WindowPicker { struct PickResult; }
+
 namespace winrt::winui::implementation
 {
     struct PopupBlockerPage : PopupBlockerPageT<PopupBlockerPage>
@@ -19,8 +21,6 @@ namespace winrt::winui::implementation
         void AddRule_Click(winrt::Windows::Foundation::IInspectable const& sender,
             winrt::Microsoft::UI::Xaml::RoutedEventArgs const& args);
         void DeleteRule_Click(winrt::Windows::Foundation::IInspectable const& sender,
-            winrt::Microsoft::UI::Xaml::RoutedEventArgs const& args);
-        void Pick_Click(winrt::Windows::Foundation::IInspectable const& sender,
             winrt::Microsoft::UI::Xaml::RoutedEventArgs const& args);
         void SearchInput_TextChanged(winrt::Windows::Foundation::IInspectable const& sender,
             winrt::Microsoft::UI::Xaml::Controls::TextChangedEventArgs const& args);
@@ -37,6 +37,8 @@ namespace winrt::winui::implementation
         void AdvancedMode_Changed(winrt::Windows::Foundation::IInspectable const& sender,
             winrt::Microsoft::UI::Xaml::RoutedEventArgs const& args);
         void DragPick_PointerPressed(winrt::Windows::Foundation::IInspectable const& sender,
+            winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const& args);
+        void PickButton_PointerPressed(winrt::Windows::Foundation::IInspectable const& sender,
             winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const& args);
 
         winrt::Microsoft::UI::Xaml::DispatcherTimer m_statusTimer{ nullptr };
@@ -106,8 +108,9 @@ namespace winrt::winui::implementation
         void PopulateConditions(bool editArea, std::vector<ConditionItem> const& conds);
         void UpdateAddConditionButtons();
         void ApplyAddRuleMode();
-        void BeginSimpleDragPick();
+        void BeginDragPick(bool simple);
         void ApplySimplePick(std::wstring const& exe, std::wstring const& title);
+        void ApplyAdvancedPick(WindowPicker::PickResult const& r);
         bool m_advancedAdd{ false };   // 添加规则：高级模式（完整条件编辑）；关=普通拖动选取
         std::wstring ConditionLabel(ConditionItem const& c) const;
         std::wstring RuleDisplay(RuleItem const& r) const;
