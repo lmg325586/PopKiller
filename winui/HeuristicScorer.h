@@ -562,7 +562,11 @@ namespace HeuristicScorer
             cls == L"sysshadow" ||
             cls == L"shell_systemdialog" ||
             cls == L"shell_systemdialogproxy" ||
-            cls == L"shell_systemdim";
+            cls == L"shell_systemdim" ||
+            cls == L"shell_traywnd" ||
+            cls == L"shell_secondarytraywnd" ||
+            cls == L"progman" ||
+            cls == L"workerw";
     }
 
     // 崩溃报告类对话框：#32770 是通用对话框类，不能整体跳过，只跳过 Windows 错误报告进程
@@ -581,7 +585,9 @@ namespace HeuristicScorer
     {
         return cls == L"sysshadow" || cls == L"tooltips_class32" || cls == L"dragvisualwindow" ||
             cls.find(L"microsoftwindowstooltip") != std::wstring::npos ||
-            cls == L"microsoft.ui.content.popupwindowsitebridge";
+            cls == L"microsoft.ui.content.popupwindowsitebridge" ||
+            cls == L"shell_traywnd" || cls == L"shell_secondarytraywnd" ||
+            cls == L"progman" || cls == L"workerw";
     }
 
     inline bool IsTrustedProcess(std::wstring const& path)
