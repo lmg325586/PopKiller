@@ -262,9 +262,7 @@ MutateRules([&](std::vector<Rule>& rules, std::vector<std::wstring>&) {
 | `FrameProc(h, msg, wp, lp)` | 消息 | `LRESULT` | 处理 `WM_APP+1` 投递的选中结果（`DeliverPending`），其余 `DefWindowProc` |
 | `EnsureFrame()` / `PaintFrame()` / `MoveFrame()` | 无 | `void` | 建/画/定位目标高亮框（置顶、点击穿透、不激活） |
 | `EnsureCross()` / `PaintCross()` / `MoveCross(pt)` | 指针坐标 | `void` | 建 40×40 跟随光标的十字准星小窗（首次绘制缓存，之后仅 `SetWindowPos` 移动） |
-| `IsPickerTarget(h, pt)` | 窗口、坐标 | `bool` | 目标过滤：可见/未最小化/未禁用/不含 `WS_EX_TRANSPARENT`、非本进程/桌面/Shell、矩形包含该点、通过 `PopupBlocker::detail::IsInfraWindow` 基础设施硬过滤 |
-| `FindTargetAtPoint(pt)` | 指针坐标 | `HWND` | `WindowFromPoint` 快速路径；命中基础设施/自身时按 Z 序向下找第一个有效窗口 |
-| `UpdateTarget(pt)` | 指针坐标 | `void` | 悬停窗口未变时快速返回，否则重找目标并移动高亮框 |
+| `UpdateTarget(pt)` | 指针坐标 | `void` | `WindowFromPoint` 取顶层窗口，跳过本进程窗口、高亮框/十字、桌面与 Shell 窗口；目标变化时移动高亮框 |
 | `Finish(commit)` | 是否提交 | `void` | 摘钩/隐藏高亮框与十字、复位状态；commit 时经 `WM_APP+1` 投递结果（避免在钩子回调里改 XAML） |
 | `MouseProc(nCode, wp, lp)` | 低级鼠标事件 | `LRESULT` | 移动更新目标/十字；点击模式左键按下提交并吞掉该点击；拖动模式左键松开提交；右键取消 |
 | `KeyProc(nCode, wp, lp)` | 低级键盘事件 | `LRESULT` | ESC 取消并吞掉按键 |
